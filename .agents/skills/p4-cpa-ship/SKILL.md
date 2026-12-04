@@ -5,13 +5,12 @@ description: Merge and deploy p4-cpa to its Mac Studio host, or inspect and reco
 
 # Ship P4 CPA
 
-Read the global ship skill for commit and merge rules, then `docs/hosting.md` for host operations. This project release procedure continues after its merge phase.
+Extends the global `ship` skill: its Commit, Merge and shared release rules apply here. Read `docs/hosting.md` for host operations. This project release procedure continues after its merge phase.
 
 ## Merge
 
-- Ship only the authorized session changes. Preserve `.env`, config.yaml, auths, data, and unrelated edits.
+- Preserve `.env`, config.yaml, auths and data.
 - Run the web build and focused changed-area tests. For auto deployment, run `python3 -m unittest discover -s scripts -p 'test_*.py'` and lint rendered plists.
-- Rebase latest origin/main, obtain correctness and security reviews, and create a PR. Wait for every relevant check, pin the squash merge to the reviewed PR head, and retain branches.
 - After merge, wait for the `Validate deployment` push run on the exact merge SHA. PR checks do not satisfy the deployment gate.
 
 ## Deploy
@@ -31,4 +30,4 @@ When installed, `codes.p4.cpa.autodeploy` polls origin/main every 300 seconds; c
 
 Require `.artifacts/deployment.json` status healthy at the merge SHA, healthy Compose services, and `scripts/verify.sh` success. Check public-facing private HTTPS separately: management.html returns 200, unauthenticated /v1/models returns 401, and `https://macstudio.tailfb37f4.ts.net/` (P4 Code on the shared port) still works. Never print Compose's resolved secrets.
 
-Use Computer Use to verify changed behavior on the deployed manager. Keep proof images in the conversation, never GitHub unless asked. Report the PR URL, deployed SHA, and poller status. If SSH or CI access is missing, finish the reviewable code and report that deployment is blocked rather than claiming it ran.
+Use Computer Use to verify changed behavior on the deployed manager. The report adds the poller status. If SSH or CI access is missing, finish the reviewable code and report deployment as blocked.

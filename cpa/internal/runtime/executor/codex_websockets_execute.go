@@ -144,6 +144,9 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 		isEphemeralSession = true
 		sess = newEphemeralCodexWebsocketSession()
 	}
+	sess.connMu.Lock()
+	sess.turnContext = ctx
+	sess.connMu.Unlock()
 
 	sessionInstructions, errSession := e.prepareSessionInstructions(ctx, doc, auth, req, opts, sess, wsURL, useSIWC)
 	if errSession != nil {
@@ -268,9 +271,10 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 				}
 				return resp, cliproxyexecutor.NewUpstreamWebsocketReplayRequiredError()
 			}
-			e.invalidateUpstreamConn(sess, conn, "send_error", errSend)
+			retrySend, reasonSend := codexWebsocketSendRetry(opts, errSend)
+			e.invalidateUpstreamConn(sess, conn, reasonSend, errSend)
 			helps.RecordAPIWebsocketError(ctx, e.cfg, "send", errSend)
-			if !shouldRetryCodexWebsocketSend(errSend) {
+			if !retrySend {
 				return resp, errSend
 			}
 
@@ -405,11 +409,11 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 			collectCodexOutputItemDone(payload, outputItemsByIndex, &outputItemsFallback)
 		case "response.completed", "response.done", "response.incomplete":
 			if helps.IsCodexTerminalEmptyIncomplete(payload, len(outputItemsByIndex)+len(outputItemsFallback), sawOutputDelta) {
+				streamErr := newCodexEmptyIncompleteStreamError()
 				if sess != nil {
-					e.invalidateUpstreamConn(sess, conn, "terminal_empty_incomplete", nil)
+					e.invalidateUpstreamConn(sess, conn, "terminal_empty_incomplete", streamErr)
 					unlockSession()
 				}
-				streamErr := newCodexEmptyIncompleteStreamError()
 				helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 				reporter.PublishFailure(ctx, streamErr)
 				return resp, streamErr

@@ -115,7 +115,7 @@ func pathWithinDir(path, dir string) bool {
 		return false
 	}
 	rel, errRel := filepath.Rel(absDir, absPath)
-	return errRel == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	return errRel == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // AuthFileExistsNotDir reports whether path exists on disk and is not a directory.
@@ -203,18 +203,14 @@ func LegacyExtensionlessAuthPath(auth *Auth, savedPath, baseDir, originalFileNam
 		if raw == "" || strings.HasSuffix(strings.ToLower(raw), ".json") {
 			return ""
 		}
-		if filepath.IsAbs(raw) {
-			if baseDir != "" && !pathWithinDir(raw, baseDir) {
+		cand := raw
+		if !filepath.IsAbs(raw) {
+			if baseDir == "" {
 				return ""
 			}
-			return raw
+			cand = filepath.Join(baseDir, filepath.FromSlash(raw))
 		}
-		if baseDir == "" {
-			return ""
-		}
-		cand := filepath.Join(baseDir, filepath.FromSlash(raw))
-		rel, errRel := filepath.Rel(baseDir, cand)
-		if errRel != nil || rel == "" || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if baseDir != "" && !pathWithinDir(cand, baseDir) {
 			return ""
 		}
 		return cand

@@ -99,10 +99,23 @@ func ResolveDeleteAuthPath(id, baseDir string, requireDir bool) (exactPath strin
 			exactPath = filepath.Join(baseDir, filepath.FromSlash(id))
 		}
 	}
+	if baseDir != "" && !pathWithinDir(exactPath, baseDir) {
+		return "", "", fmt.Errorf("auth path escapes directory")
+	}
 	if normalized := EnsureAuthJSONFileName(exactPath); normalized != "" && normalized != exactPath {
 		fallbackJSONPath = normalized
 	}
 	return exactPath, fallbackJSONPath, nil
+}
+
+func pathWithinDir(path, dir string) bool {
+	absPath, errPath := filepath.Abs(path)
+	absDir, errDir := filepath.Abs(dir)
+	if errPath != nil || errDir != nil {
+		return false
+	}
+	rel, errRel := filepath.Rel(absDir, absPath)
+	return errRel == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // AuthFileExistsNotDir reports whether path exists on disk and is not a directory.
@@ -190,15 +203,14 @@ func LegacyExtensionlessAuthPath(auth *Auth, savedPath, baseDir, originalFileNam
 		if raw == "" || strings.HasSuffix(strings.ToLower(raw), ".json") {
 			return ""
 		}
-		if filepath.IsAbs(raw) {
-			return raw
+		cand := raw
+		if !filepath.IsAbs(raw) {
+			if baseDir == "" {
+				return ""
+			}
+			cand = filepath.Join(baseDir, filepath.FromSlash(raw))
 		}
-		if baseDir == "" {
-			return ""
-		}
-		cand := filepath.Join(baseDir, filepath.FromSlash(raw))
-		rel, errRel := filepath.Rel(baseDir, cand)
-		if errRel != nil || rel == "" || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if baseDir != "" && !pathWithinDir(cand, baseDir) {
 			return ""
 		}
 		return cand

@@ -629,24 +629,11 @@ func (s *ObjectTokenStore) resolveAuthPath(auth *cliproxyauth.Auth) (string, err
 }
 
 func (s *ObjectTokenStore) resolveDeletePath(id string) (string, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return "", fmt.Errorf("object store: id is empty")
+	exactPath, fallbackJSONPath, err := cliproxyauth.ResolveDeleteAuthPath(id, s.authDir, false)
+	if err != nil {
+		return "", fmt.Errorf("object store: %w", err)
 	}
-	var exactPath string
-	if filepath.IsAbs(id) {
-		exactPath = id
-	} else {
-		// Treat any non-absolute id (including nested like "team/foo") as relative to the mirror authDir.
-		// Normalize separators and guard against path traversal.
-		clean := filepath.Clean(filepath.FromSlash(id))
-		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(os.PathSeparator)) {
-			return "", fmt.Errorf("object store: invalid auth identifier %s", id)
-		}
-		exactPath = filepath.Join(s.authDir, clean)
-	}
-	fallbackJSONPath := cliproxyauth.EnsureAuthJSONFileName(exactPath)
-	if cliproxyauth.AuthFileExistsNotDir(exactPath) || fallbackJSONPath == "" || fallbackJSONPath == exactPath {
+	if cliproxyauth.AuthFileExistsNotDir(exactPath) || fallbackJSONPath == "" {
 		return exactPath, nil
 	}
 	return fallbackJSONPath, nil

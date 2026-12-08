@@ -1075,6 +1075,15 @@ func (e *CodexWebsocketsExecutor) readUpstreamLoop(sess *codexWebsocketSession, 
 	}
 }
 
+const codexWebsocketSendRetryReason = "send_error_retry"
+
+func codexWebsocketSendRetry(opts cliproxyexecutor.Options, errSend error) (bool, string) {
+	if _, home := opts.ExecutionLifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); home || !shouldRetryCodexWebsocketSend(errSend) {
+		return false, "send_error"
+	}
+	return true, codexWebsocketSendRetryReason
+}
+
 func (e *CodexWebsocketsExecutor) invalidateUpstreamConn(sess *codexWebsocketSession, conn *websocket.Conn, reason string, err error) {
 	e.invalidateUpstreamConnWithNotify(sess, conn, reason, err, true)
 }
@@ -1127,7 +1136,7 @@ func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWe
 		}
 	}
 	if lifecycle != nil {
-		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && err != nil && reason != "send_error" {
+		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && err != nil && reason != codexWebsocketSendRetryReason {
 			owner.EndWebsocketTurn(turnContext, reason)
 		} else {
 			lifecycle.End(reason)

@@ -271,9 +271,10 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 				}
 				return resp, cliproxyexecutor.NewUpstreamWebsocketReplayRequiredError()
 			}
-			e.invalidateUpstreamConn(sess, conn, "send_error", errSend)
+			retrySend, reasonSend := codexWebsocketSendRetry(opts, errSend)
+			e.invalidateUpstreamConn(sess, conn, reasonSend, errSend)
 			helps.RecordAPIWebsocketError(ctx, e.cfg, "send", errSend)
-			if !shouldRetryCodexWebsocketSend(errSend) {
+			if !retrySend {
 				return resp, errSend
 			}
 

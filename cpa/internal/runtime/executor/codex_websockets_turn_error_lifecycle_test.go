@@ -7,6 +7,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
 
 type recordingTurnLifecycle struct {
@@ -27,7 +28,8 @@ func TestCodexWebsocketInvalidateKeepsTurnAttemptForDeliveredErrors(t *testing.T
 		wantTurnEnd  bool
 	}{
 		{"upstream error event", "upstream_error", errors.New("terminal failure"), true},
-		{"send error retried by the executor", "send_error", errors.New("write failed"), false},
+		{"send error returned to the caller", "send_error", errors.New("write failed"), true},
+		{"send error retried by the executor", codexWebsocketSendRetryReason, errors.New("write failed"), false},
 		{"closed without error", "duplex_closed", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,6 +56,28 @@ func TestCodexWebsocketInvalidateKeepsTurnAttemptForDeliveredErrors(t *testing.T
 			}
 			if len(lifecycle.ended) != 1 || len(lifecycle.turnEnded) != 0 {
 				t.Fatalf("EndWebsocketTurn=%v End=%v; want a plain End", lifecycle.turnEnded, lifecycle.ended)
+			}
+		})
+	}
+}
+
+func TestCodexWebsocketSendRetryLeavesHomeTurnsToConductor(t *testing.T) {
+	writeErr := errors.New("write failed")
+	for _, tc := range []struct {
+		name       string
+		opts       cliproxyexecutor.Options
+		err        error
+		wantRetry  bool
+		wantReason string
+	}{
+		{"direct retryable", cliproxyexecutor.Options{}, writeErr, true, codexWebsocketSendRetryReason},
+		{"direct request scoped", cliproxyexecutor.Options{}, codexWebsocketMessageTooBigError{}, false, "send_error"},
+		{"home retryable", cliproxyexecutor.Options{ExecutionLifecycle: &recordingTurnLifecycle{}}, writeErr, false, "send_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			retry, reason := codexWebsocketSendRetry(tc.opts, tc.err)
+			if retry != tc.wantRetry || reason != tc.wantReason {
+				t.Fatalf("codexWebsocketSendRetry = %v, %q; want %v, %q", retry, reason, tc.wantRetry, tc.wantReason)
 			}
 		})
 	}

@@ -22,8 +22,8 @@ Build the complete manager image from the repository root with
 ## Upstream and updates
 
 Based on [CPA Manager Plus](https://github.com/seakee/CPA-Manager-Plus), imported
-at v1.14.2. The bundled `apps/docs/` manuals describe upstream behavior;
-use the root deployment guide for this private stack.
+at v1.14.2 and now integrated through v1.14.11. Upstream manuals are published
+separately; use the root deployment guide for this private stack.
 
 P4 CPA starts at 1.0.0 and uses its own release line. Upstream update prompts are
 disabled. See [upstream provenance and release policy](../docs/upstream.md).

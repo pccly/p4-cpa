@@ -121,6 +121,36 @@ keeps `https` (and P4 Code on the shared port) serving during backups: only the
 proxy and manager stop briefly while the data is cloned, and compression runs after
 they restart.
 
+## P4 CPA 1.0.6 integration
+
+Version **1.0.6** integrates CLIProxyAPI **v8.1.18**
+(`4b6f627dd4bd86c76248fd5f3e1fbbc01545bdc2`) and CPA Manager Plus **v1.14.11**
+(`25742824a612662c358db3ec440897d7037f158c`). Use these source commits as the
+comparison base for the next upstream integration.
+
+Squash merges do not keep upstream parents, so `git subtree pull` picks a stale
+merge base and reports hundreds of false conflicts. Merge against the recorded
+source commit instead: build trees that replace the prefix with the old and new
+upstream commits, then run `git merge-tree --merge-base=<old> HEAD <new>`.
+
+The proxy update adds the GitHub Copilot provider, per-model
+`session-affinity-rebind-on-models`, a v8 endpoint that releases session-affinity
+bindings, configurable Claude cloak entrypoint and OAuth scope, Codex session
+instruction management, atomic auth file writes, gzip request bodies on Claude
+routes, auto-disable of Claude credentials whose refresh reports `account_on_hold`,
+and a large set of credential cooldown, stream cancellation and Antigravity fixes.
+Upstream now rejects Antigravity login emails that are not plain addresses instead
+of hashing them into a filename, which replaces the P4 hashing fix. The manager
+update hardens Codex cooldown recovery and reset-credit consumption, bills Codex
+Fast from the proxy's `effective_service_tier`, and drops the bundled VitePress docs
+site, so `manager/apps/docs/` is gone.
+
+P4's reset-first routing (including rebinding to an account with an earlier weekly
+reset, now marked as a cross-account move), extra-usage controls, subscription quota
+blocks, cookie redaction in logs, branding, HTTP-default Codex transport and disabled
+update polling remain in place. Existing configuration keys are unchanged. No
+database maintenance is required.
+
 ## Independent releases
 
 P4 CPA no longer displays upstream release links, latest-version badges, or update
@@ -141,9 +171,8 @@ source change followed by compatibility checks and a P4 CPA release.
 ## Attribution and compatibility
 
 Original MIT licenses and copyright notices remain in `cpa/LICENSE`,
-`manager/LICENSE`, and [NOTICE](../NOTICE). The upstream manuals in
-`manager/apps/docs/` describe the imported projects. Use [hosting.md](hosting.md)
-for this stack's operations.
+`manager/LICENSE`, and [NOTICE](../NOTICE). Use [hosting.md](hosting.md) for this
+stack's operations.
 
 Go module paths, API headers, storage identifiers, environment variable names and
 Compose service names retain compatibility. They are not user-facing product names.

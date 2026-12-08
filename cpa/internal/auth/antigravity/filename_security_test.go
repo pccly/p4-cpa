@@ -7,17 +7,15 @@ import (
 )
 
 func TestCredentialFileNameConfinesProviderIdentity(t *testing.T) {
-	const safeEmail = "user%tag+label@example.com"
-	if name := CredentialFileName(safeEmail); !strings.Contains(name, safeEmail) {
-		t.Fatalf("safe legacy email filename changed: %q", name)
+	for _, email := range []string{"user%tag+label@example.com", "user%2Fname@example.com"} {
+		name := CredentialFileName(email)
+		if !strings.Contains(name, email) || filepath.Base(name) != name || strings.ContainsAny(name, "/\\:\x00") {
+			t.Fatalf("safe legacy email %q filename = %q", email, name)
+		}
 	}
 	for _, email := range []string{"../../outside@example.com", `..\..\outside@example.com`, "user/name@example.com", "C:alternate@example.com", "null\x00@example.com"} {
-		name := CredentialFileName(email)
-		if name == "" {
-			continue
-		}
-		if filepath.Base(name) != name || strings.ContainsAny(name, "/\\:\x00") {
-			t.Fatalf("identity %q escaped its filename component: %q", email, name)
+		if name := CredentialFileName(email); name != "" {
+			t.Fatalf("unsafe identity %q produced filename %q", email, name)
 		}
 	}
 }

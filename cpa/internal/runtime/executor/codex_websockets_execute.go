@@ -144,6 +144,9 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 		isEphemeralSession = true
 		sess = newEphemeralCodexWebsocketSession()
 	}
+	sess.connMu.Lock()
+	sess.turnContext = ctx
+	sess.connMu.Unlock()
 
 	sessionInstructions, errSession := e.prepareSessionInstructions(ctx, doc, auth, req, opts, sess, wsURL, useSIWC)
 	if errSession != nil {

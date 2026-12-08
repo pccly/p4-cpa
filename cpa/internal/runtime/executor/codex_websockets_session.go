@@ -1127,7 +1127,7 @@ func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWe
 		}
 	}
 	if lifecycle != nil {
-		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && err != nil {
+		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && err != nil && reason != "send_error" {
 			owner.EndWebsocketTurn(turnContext, reason)
 		} else {
 			lifecycle.End(reason)

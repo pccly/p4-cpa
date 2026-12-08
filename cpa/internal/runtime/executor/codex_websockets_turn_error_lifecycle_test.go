@@ -27,7 +27,7 @@ func TestCodexWebsocketInvalidateKeepsTurnAttemptForDeliveredErrors(t *testing.T
 		wantTurnEnd  bool
 	}{
 		{"upstream error event", "upstream_error", errors.New("terminal failure"), true},
-		{"terminal failure event", "terminal_failure", errors.New("terminal failure"), true},
+		{"send error retried by the executor", "send_error", errors.New("write failed"), false},
 		{"closed without error", "duplex_closed", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

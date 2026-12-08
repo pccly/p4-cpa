@@ -921,6 +921,11 @@ func (h *Handler) requestAntigravityToken(c *gin.Context, v8Login bool) {
 			SetOAuthSessionError(state, "Failed to fetch user info")
 			return
 		}
+		if antigravity.CredentialFileName(email) == "" {
+			log.Error("antigravity: user info returned an email that is not a plain address")
+			SetOAuthSessionError(state, "Failed to fetch user info")
+			return
+		}
 
 		fetchedProjectID, errProject := authSvc.FetchProjectID(ctx, accessToken)
 		if errProject != nil {

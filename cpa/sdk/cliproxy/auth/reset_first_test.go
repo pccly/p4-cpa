@@ -185,8 +185,8 @@ func TestResetFirstRebindTargetRules(t *testing.T) {
 	codex := func(id string, d time.Duration) *Auth {
 		return resetFirstAuth(id, "codex", now, map[string]string{"x-codex-primary-window-minutes": "10080", "x-codex-primary-reset-at": strconv.FormatInt(now.Add(d).Unix(), 10)})
 	}
-	newSelector := func(rebindOn string) *SessionAffinitySelector {
-		s := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{Fallback: &ResetFirstSelector{}, TTL: time.Hour, RebindOn: rebindOn})
+	newSelector := func(rebindOn string, neverModels []string) *SessionAffinitySelector {
+		s := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{Fallback: &ResetFirstSelector{}, TTL: time.Hour, RebindOn: rebindOn, RebindOnModels: neverModels})
 		t.Cleanup(s.Stop)
 		return s
 	}
@@ -194,22 +194,25 @@ func TestResetFirstRebindTargetRules(t *testing.T) {
 	codexBound := codex("codex-bound", 5*24*time.Hour)
 	for _, tc := range []struct {
 		name, rebindOn string
+		neverModels    []string
 		bound          *Auth
 		candidates     []*Auth
 		want           string
 	}{
-		{"exactly one hour sooner stays", "", bound, []*Auth{bound, claude("x", 23*time.Hour)}, ""},
-		{"just over one hour sooner moves", "", bound, []*Auth{bound, claude("x", 23*time.Hour-time.Second)}, "x"},
-		{"soonest known target wins", "", bound, []*Auth{bound, claude("y", 10*time.Hour), claude("x", 2*time.Hour)}, "x"},
-		{"equal targets break ties by id", "", bound, []*Auth{bound, claude("y", 2*time.Hour), claude("x", 2*time.Hour)}, "x"},
-		{"rebind-on never keeps binding", "never", bound, []*Auth{bound, claude("x", time.Hour)}, ""},
-		{"rebind-on quota still moves", "quota", bound, []*Auth{bound, claude("x", time.Hour)}, "x"},
-		{"bound outside tier stays", "", bound, []*Auth{claude("x", time.Hour)}, ""},
-		{"codex binding never moves", "", codexBound, []*Auth{codexBound, codex("x", time.Hour)}, ""},
-		{"non-claude target ignored", "", bound, []*Auth{bound, codex("x", time.Hour)}, ""},
+		{"exactly one hour sooner stays", "", nil, bound, []*Auth{bound, claude("x", 23*time.Hour)}, ""},
+		{"just over one hour sooner moves", "", nil, bound, []*Auth{bound, claude("x", 23*time.Hour-time.Second)}, "x"},
+		{"soonest known target wins", "", nil, bound, []*Auth{bound, claude("y", 10*time.Hour), claude("x", 2*time.Hour)}, "x"},
+		{"equal targets break ties by id", "", nil, bound, []*Auth{bound, claude("y", 2*time.Hour), claude("x", 2*time.Hour)}, "x"},
+		{"rebind-on never keeps binding", "never", nil, bound, []*Auth{bound, claude("x", time.Hour)}, ""},
+		{"per-model never keeps binding", "", []string{"model"}, bound, []*Auth{bound, claude("x", time.Hour)}, ""},
+		{"per-model never for another model still moves", "", []string{"other-model"}, bound, []*Auth{bound, claude("x", time.Hour)}, "x"},
+		{"rebind-on quota still moves", "quota", nil, bound, []*Auth{bound, claude("x", time.Hour)}, "x"},
+		{"bound outside tier stays", "", nil, bound, []*Auth{claude("x", time.Hour)}, ""},
+		{"codex binding never moves", "", nil, codexBound, []*Auth{codexBound, codex("x", time.Hour)}, ""},
+		{"non-claude target ignored", "", nil, bound, []*Auth{bound, codex("x", time.Hour)}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := newSelector(tc.rebindOn).resetFirstRebindTarget("model", tc.bound, tc.candidates, time.Now())
+			got := newSelector(tc.rebindOn, tc.neverModels).resetFirstRebindTarget("model", tc.bound, tc.candidates, time.Now())
 			gotID := ""
 			if got != nil {
 				gotID = got.ID

@@ -52,7 +52,7 @@ func (s *ResetFirstSelector) Pick(ctx context.Context, provider, model string, o
 const resetFirstRebindMargin = time.Hour
 
 func (s *SessionAffinitySelector) resetFirstRebindTarget(model string, bound *Auth, candidates []*Auth, now time.Time) *Auth {
-	if _, ok := s.fallback.(*ResetFirstSelector); !ok || s.rebindOnNever || bound == nil || !strings.EqualFold(strings.TrimSpace(bound.Provider), "claude") {
+	if _, ok := s.fallback.(*ResetFirstSelector); !ok || s.rebindNeverForModel(model) || bound == nil || !strings.EqualFold(strings.TrimSpace(bound.Provider), "claude") {
 		return nil
 	}
 	boundReset := weeklyResetAt(bound, model, now)

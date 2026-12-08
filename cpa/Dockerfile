@@ -10,7 +10,7 @@ RUN go mod download
 
 COPY . .
 
-ARG VERSION=1.0.5
+ARG VERSION=1.0.6
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
 

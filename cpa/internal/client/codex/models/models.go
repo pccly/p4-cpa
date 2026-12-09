@@ -90,6 +90,40 @@ func BuildResponseForClientWithSearchToolRoutes(availableModels []map[string]any
 	}
 }
 
+// HideNonOpenAIModels hides catalog entries for Claude, Gemini and Grok models.
+func HideNonOpenAIModels(payload map[string]any, availableModels []map[string]any) {
+	hidden := make(map[string]bool, len(availableModels))
+	for _, model := range availableModels {
+		if id := strings.TrimSpace(stringModelValue(model, "id")); id != "" && isNonOpenAIModel(id, stringModelValue(model, "owned_by")) {
+			hidden[id] = true
+		}
+	}
+	entries, _ := payload["models"].([]map[string]any)
+	for _, entry := range entries {
+		if slug, _ := entry["slug"].(string); hidden[slug] {
+			entry["visibility"] = "hide"
+		}
+	}
+}
+
+func isNonOpenAIModel(id, ownedBy string) bool {
+	family := strings.ToLower(id)
+	if idx := strings.LastIndex(family, "/"); idx != -1 {
+		family = family[idx+1:]
+	}
+	for _, prefix := range []string{"claude-", "gemini-", "grok-"} {
+		if strings.HasPrefix(family, prefix) {
+			return true
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(ownedBy)) {
+	case "anthropic", "google", "xai":
+		return true
+	default:
+		return false
+	}
+}
+
 // MarshalCompact serializes a Codex client catalog as a single JSON line.
 // HTML escaping is disabled so instruction text is not expanded into \u003c sequences.
 func MarshalCompact(payload any) ([]byte, error) {

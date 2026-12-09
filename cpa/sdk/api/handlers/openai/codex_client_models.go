@@ -12,10 +12,12 @@ func (h *OpenAIAPIHandler) codexClientModelsResponse(clientVersion ...string) ma
 		version = clientVersion[0]
 	}
 	optimizeMultiAgentV2 := false
+	hideNonOpenAIModels := false
 	var applyPatchCapabilityForModel codexmodels.ApplyPatchCapabilityForModelFunc
 	if h != nil {
 		if cfg := h.CurrentConfig(); cfg != nil {
 			optimizeMultiAgentV2 = cfg.Client.Codex.OptimizeMultiAgentV2
+			hideNonOpenAIModels = cfg.Client.Codex.HideNonOpenAIModels
 			if cfg.Client.Codex.EnableApplyPatch {
 				applyPatchCapabilityForModel = h.SupportsApplyPatchModel
 			}
@@ -26,7 +28,12 @@ func (h *OpenAIAPIHandler) codexClientModelsResponse(clientVersion ...string) ma
 		toolSearchCapabilityForModel = h.SupportsNativeToolSearchModel
 	}
 	modelRegistry := registry.GetGlobalRegistry()
-	return codexmodels.BuildResponseForClientWithToolCapabilities(h.Models(), modelRegistry.GetModelProviders, modelRegistry.GetResponsesWebSearchCapability, applyPatchCapabilityForModel, toolSearchCapabilityForModel, optimizeMultiAgentV2, version)
+	models := h.Models()
+	response := codexmodels.BuildResponseForClientWithToolCapabilities(models, modelRegistry.GetModelProviders, modelRegistry.GetResponsesWebSearchCapability, applyPatchCapabilityForModel, toolSearchCapabilityForModel, optimizeMultiAgentV2, version)
+	if hideNonOpenAIModels {
+		codexmodels.HideNonOpenAIModels(response, models)
+	}
+	return response
 }
 
 // CodexClientModelsResponse builds a Codex client model response.

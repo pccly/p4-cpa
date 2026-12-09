@@ -143,6 +143,40 @@ func TestCodexClientHidesSpeechModels(t *testing.T) {
 	}
 }
 
+func TestHideNonOpenAIModels(t *testing.T) {
+	models := []map[string]any{
+		{"id": "gpt-6-sol", "owned_by": "openai"},
+		{"id": "gpt-6.1-sol", "owned_by": "copilot"},
+		{"id": "kimi-k2", "owned_by": "compat"},
+		{"id": "claude-opus-5-5", "owned_by": "anthropic"},
+		{"id": "claude-sonnet-4.5", "owned_by": "copilot"},
+		{"id": "gemini-4-neon", "owned_by": "antigravity"},
+		{"id": "xai/grok-4"},
+		{"id": "vendor-model", "owned_by": " Google "},
+		{"id": "Claude-Opus"},
+		{"id": "a/b/claude-x"},
+	}
+	payload := BuildResponse(models, nil, false)
+	HideNonOpenAIModels(payload, models)
+	visibility := map[string]any{}
+	for _, entry := range payload["models"].([]map[string]any) {
+		visibility[entry["slug"].(string)] = entry["visibility"]
+	}
+	if len(visibility) != len(models) {
+		t.Fatalf("hidden models must stay in the catalog, got %v", visibility)
+	}
+	for _, id := range []string{"gpt-6-sol", "gpt-6.1-sol", "kimi-k2"} {
+		if visibility[id] != "list" {
+			t.Fatalf("%s visibility = %v, want list", id, visibility[id])
+		}
+	}
+	for _, id := range []string{"claude-opus-5-5", "claude-sonnet-4.5", "gemini-4-neon", "xai/grok-4", "vendor-model", "Claude-Opus", "a/b/claude-x"} {
+		if visibility[id] != "hide" {
+			t.Fatalf("%s visibility = %v, want hide", id, visibility[id])
+		}
+	}
+}
+
 func TestCodexClientModelsResponse_DisplayName(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, displayName, want string

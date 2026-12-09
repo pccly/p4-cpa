@@ -148,6 +148,10 @@ type CodexClientConfig struct {
 	// Default false clears the capability regardless of template metadata.
 	EnableApplyPatch bool `yaml:"enable-apply-patch" json:"enable-apply-patch"`
 
+	// HideNonOpenAIModels hides Claude, Gemini and Grok models from the Codex model list.
+	// Hidden models stay callable by slug. Default false lists every model.
+	HideNonOpenAIModels bool `yaml:"hide-non-openai-models" json:"hide-non-openai-models"`
+
 	// WebSearchResultCache configures caching of upstream web search results for
 	// Codex Responses clients that drop search results from replayed history.
 	WebSearchResultCache CodexWebSearchResultCacheConfig `yaml:"web-search-result-cache" json:"web-search-result-cache"`

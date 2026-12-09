@@ -152,6 +152,9 @@ func TestHideNonOpenAIModels(t *testing.T) {
 		{"id": "claude-sonnet-4.5", "owned_by": "copilot"},
 		{"id": "gemini-4-neon", "owned_by": "antigravity"},
 		{"id": "xai/grok-4"},
+		{"id": "vendor-model", "owned_by": " Google "},
+		{"id": "Claude-Opus"},
+		{"id": "a/b/claude-x"},
 	}
 	payload := BuildResponse(models, nil, false)
 	HideNonOpenAIModels(payload, models)
@@ -167,7 +170,7 @@ func TestHideNonOpenAIModels(t *testing.T) {
 			t.Fatalf("%s visibility = %v, want list", id, visibility[id])
 		}
 	}
-	for _, id := range []string{"claude-opus-5-5", "claude-sonnet-4.5", "gemini-4-neon", "xai/grok-4"} {
+	for _, id := range []string{"claude-opus-5-5", "claude-sonnet-4.5", "gemini-4-neon", "xai/grok-4", "vendor-model", "Claude-Opus", "a/b/claude-x"} {
 		if visibility[id] != "hide" {
 			t.Fatalf("%s visibility = %v, want hide", id, visibility[id])
 		}

@@ -57,7 +57,8 @@ This installs two user jobs, preserving identical loaded jobs on repeated runs:
 - `codes.p4.cpa.start`: runs at login and every 60 seconds. When the engine or any
   enabled service is not running, it starts OrbStack, then the already-built stack, and
   waits up to 120 seconds for health. A running stack is left alone, including one whose
-  containers are running but unhealthy. It never pulls, builds, or upgrades automatically.
+  containers are unhealthy or restarting. It never pulls, builds, or upgrades automatically,
+  and it keeps existing containers: run `scripts/start.sh` to apply changed settings or images.
 - `codes.p4.cpa.backup`: daily at 03:15 local time, takes a consistent cold backup.
 
 For Colima use `--runtime colima`. For Docker Desktop, enable its login startup
@@ -308,6 +309,11 @@ Check `data/data.key`, `.env`, `config.yaml`, auth files and SQLite integrity. D
 extract over a running installation. For recovery, unload its startup job first,
 then stop the stack, preserve the current data separately, and restore the entire matched
 set. Retain the `.env` keys and never mix a database with another backup's data key.
+After verification, load the startup job again; until then nothing restarts a stopped stack:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/codes.p4.cpa.start.plist
+```
 
 ## Upgrades and rollback
 
@@ -327,7 +333,7 @@ For manual rollback, unload the jobs, then stop the containers, inspect the fail
 current data. Select the printed prior commit in a clean recovery checkout, restore
 the matching backup into it, build and start there, then run `scripts/verify.sh`.
 Do not downgrade a migrated database without its matching pre-upgrade backup.
-Repoint/reinstall launch jobs only after verification. These scripts do not pull
+Repoint and load the launch jobs again only after verification. These scripts do not pull
 upstream subtrees automatically; source updates use `scripts/sync-upstream.sh`.
 
 ## Automatic deployment on the Studio

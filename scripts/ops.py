@@ -146,7 +146,7 @@ def upgrade():
         raise
 
 
-def start():
+def start(*options):
     runtime = os.environ.get('P4_CPA_RUNTIME', 'orbstack')
     if runtime == 'orbstack':
         run('orb', 'start', timeout=120)
@@ -155,23 +155,27 @@ def start():
     elif runtime != 'existing':
         raise ValueError('P4_CPA_RUNTIME must be orbstack, colima, or existing.')
     run('docker', 'info', timeout=30, capture=True)
-    compose('up', '-d', '--no-build', '--wait', '--wait-timeout', '120')
+    compose('up', '-d', '--no-build', *options, '--wait', '--wait-timeout', '120', timeout=400)
 
 
-def stack_running():
-    try:
-        expected = compose('config', '--services', capture=True, timeout=30).split()
-        running = compose('ps', '--status', 'running', '--services', capture=True, timeout=30).split()
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return set(expected) <= set(running)
+def recover():
+    start('--no-recreate')
 
 
 def ensure():
-    if stack_running():
+    try:
+        expected = compose('config', '--services', capture=True, timeout=30).split()
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.exit(f'Operation failed: {error}')
+    try:
+        present = compose('ps', '--status', 'running', '--status', 'restarting', '--services',
+                          capture=True, timeout=30).split()
+    except subprocess.SubprocessError:
+        present = []
+    if set(expected) <= set(present):
         return
     print(f'{datetime.datetime.now().isoformat(timespec="seconds")} Stack is not running; starting it.', flush=True)
-    main(start)
+    main(recover)
 
 
 def interrupted(_signum, _frame):

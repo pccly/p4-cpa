@@ -64,7 +64,8 @@ This installs two user jobs, preserving identical loaded jobs on repeated runs:
 For Colima use `--runtime colima`. For Docker Desktop, enable its login startup
 setting and use `--runtime existing`; the startup job retries until Docker is ready.
 The installer captures the current Docker context and executable PATH. Reinstall
-after moving the checkout, changing runtime/context, or changing executable paths.
+after moving the checkout, changing runtime/context, changing executable paths, or
+updating to a commit that changes `launchd/`; deployments never touch installed jobs.
 It writes only to the current user's LaunchAgents and log directories, never a
 system LaunchDaemon. Logs are under `~/Library/Logs/p4-cpa`; inspect and rotate
 these host logs periodically. Docker log rotation is configured separately.

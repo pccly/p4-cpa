@@ -146,7 +146,7 @@ def upgrade():
         raise
 
 
-def start():
+def start(*options):
     runtime = os.environ.get('P4_CPA_RUNTIME', 'orbstack')
     if runtime == 'orbstack':
         run('orb', 'start', timeout=120)
@@ -155,7 +155,27 @@ def start():
     elif runtime != 'existing':
         raise ValueError('P4_CPA_RUNTIME must be orbstack, colima, or existing.')
     run('docker', 'info', timeout=30, capture=True)
-    compose('up', '-d', '--no-build', '--wait', '--wait-timeout', '120')
+    compose('up', '-d', '--no-build', *options, '--wait', '--wait-timeout', '120', timeout=400)
+
+
+def recover():
+    start('--no-recreate')
+
+
+def ensure():
+    try:
+        expected = compose('config', '--services', capture=True, timeout=30).split()
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.exit(f'Operation failed: {error}')
+    try:
+        present = compose('ps', '--status', 'running', '--status', 'restarting', '--services',
+                          capture=True, timeout=30).split()
+    except subprocess.SubprocessError:
+        present = []
+    if set(expected) <= set(present):
+        return
+    print(f'{datetime.datetime.now().isoformat(timespec="seconds")} Stack is not running; starting it.', flush=True)
+    main(recover)
 
 
 def interrupted(_signum, _frame):
@@ -176,6 +196,9 @@ def main(operation):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2 or sys.argv[1] not in ('backup', 'upgrade', 'start'):
-        sys.exit('Usage: ops.py backup|upgrade|start')
+    if len(sys.argv) != 2 or sys.argv[1] not in ('backup', 'upgrade', 'start', 'ensure'):
+        sys.exit('Usage: ops.py backup|upgrade|start|ensure')
+    if sys.argv[1] == 'ensure':
+        ensure()
+        sys.exit()
     main({'backup': backup, 'upgrade': upgrade, 'start': start}[sys.argv[1]])

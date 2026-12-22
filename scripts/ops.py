@@ -158,6 +158,22 @@ def start():
     compose('up', '-d', '--no-build', '--wait', '--wait-timeout', '120')
 
 
+def stack_running():
+    try:
+        expected = compose('config', '--services', capture=True, timeout=30).split()
+        running = compose('ps', '--status', 'running', '--services', capture=True, timeout=30).split()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return set(expected) <= set(running)
+
+
+def ensure():
+    if stack_running():
+        return
+    print(f'{datetime.datetime.now().isoformat(timespec="seconds")} Stack is not running; starting it.', flush=True)
+    main(start)
+
+
 def interrupted(_signum, _frame):
     raise KeyboardInterrupt
 
@@ -176,6 +192,9 @@ def main(operation):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2 or sys.argv[1] not in ('backup', 'upgrade', 'start'):
-        sys.exit('Usage: ops.py backup|upgrade|start')
+    if len(sys.argv) != 2 or sys.argv[1] not in ('backup', 'upgrade', 'start', 'ensure'):
+        sys.exit('Usage: ops.py backup|upgrade|start|ensure')
+    if sys.argv[1] == 'ensure':
+        ensure()
+        sys.exit()
     main({'backup': backup, 'upgrade': upgrade, 'start': start}[sys.argv[1]])

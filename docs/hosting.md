@@ -54,9 +54,10 @@ Inspect the rendered paths, Docker context, and PATH before installing **on the 
 
 This installs two user jobs, preserving identical loaded jobs on repeated runs:
 
-- `codes.p4.cpa.start`: runs at login, starts OrbStack, then starts the already-built
-  stack and waits up to 120 seconds for health. Failed attempts retry at intervals
-  of at least 60 seconds. It never pulls, builds, or upgrades automatically.
+- `codes.p4.cpa.start`: runs at login and every 60 seconds. When the engine or any
+  enabled service is not running, it starts OrbStack, then the already-built stack, and
+  waits up to 120 seconds for health. A running stack is left alone, including one whose
+  containers are running but unhealthy. It never pulls, builds, or upgrades automatically.
 - `codes.p4.cpa.backup`: daily at 03:15 local time, takes a consistent cold backup.
 
 For Colima use `--runtime colima`. For Docker Desktop, enable its login startup
@@ -76,8 +77,9 @@ after power failure where supported; the display can sleep. Consider a UPS.
 and an awake host. A backup scheduled during sleep/login absence is not a guarantee;
 check archive timestamps after outages.
 
-Inspect or stop only these jobs (stopping Docker containers alone is insufficient
-for intentionally suspending an installation before its next login):
+Inspect or stop only these jobs. Unload `codes.p4.cpa.start` before stopping the
+containers or the engine on purpose, including for a restore or rollback; otherwise it
+starts them again within a minute, possibly while data files are being replaced:
 
 ```sh
 launchctl print gui/$(id -u)/codes.p4.cpa.start
@@ -303,8 +305,8 @@ tar -xzf "$HOME/Backups/p4-cpa/<archive>.tar.gz" -C "$restore_dir"
 ```
 
 Check `data/data.key`, `.env`, `config.yaml`, auth files and SQLite integrity. Do not
-extract over a running installation. For recovery, stop/disable its startup job,
-stop the stack, preserve the current data separately, and restore the entire matched
+extract over a running installation. For recovery, unload its startup job first,
+then stop the stack, preserve the current data separately, and restore the entire matched
 set. Retain the `.env` keys and never mix a database with another backup's data key.
 
 ## Upgrades and rollback
@@ -321,7 +323,7 @@ manager-to-CPA connectivity and authentication. A build failure leaves the runni
 old containers intact. An update failure may leave a partially updated stack; the
 script prints the prior commit and backup path and does not guess at a rollback.
 
-For manual rollback, stop the jobs and containers, inspect the failure, and preserve
+For manual rollback, unload the jobs, then stop the containers, inspect the failure, and preserve
 current data. Select the printed prior commit in a clean recovery checkout, restore
 the matching backup into it, build and start there, then run `scripts/verify.sh`.
 Do not downgrade a migrated database without its matching pre-upgrade backup.
@@ -377,7 +379,7 @@ after deployment.
 
 ## Moving to another host
 
-1. Fence the current host first: stop its stack and disable its jobs. If unreachable,
+1. Fence the current host first: disable and unload its jobs, then stop its stack. If unreachable,
    power it off or otherwise ensure it cannot continue or restart.
 2. Take/copy the latest complete private archive. On the new host, restore `.env`,
    `config.yaml`, `auths/`, `data/` including `data.key`, and `plugins/` together into

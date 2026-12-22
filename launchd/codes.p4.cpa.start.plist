@@ -13,17 +13,12 @@
 		<key>PATH</key>
 		<string>__PATH__</string>
 	</dict>
-	<key>KeepAlive</key>
-	<dict>
-		<key>SuccessfulExit</key>
-		<false/>
-	</dict>
 	<key>Label</key>
 	<string>codes.p4.cpa.start</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/bash</string>
-		<string>__REPO__/scripts/start.sh</string>
+		<string>__REPO__/scripts/ensure.sh</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
@@ -31,7 +26,7 @@
 	<string>__LOGS__/start.log</string>
 	<key>StandardOutPath</key>
 	<string>__LOGS__/start.log</string>
-	<key>ThrottleInterval</key>
+	<key>StartInterval</key>
 	<integer>60</integer>
 	<key>Umask</key>
 	<integer>63</integer>

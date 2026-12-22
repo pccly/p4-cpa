@@ -41,7 +41,9 @@ docker compose ps
 docker compose down
 ```
 
-`down` stops this project while retaining local data. Do not run another stack
+`down` stops this project while retaining local data. Where the `codes.p4.cpa.start`
+LaunchAgent is installed, unload it first or it starts the stack again within a minute
+(see [Hosting and operations](docs/hosting.md#runtime-and-startup)). Do not run another stack
 against these same directories. Use one P4 CPA manager collector per CPA usage queue.
 
 ## Configuration and keys

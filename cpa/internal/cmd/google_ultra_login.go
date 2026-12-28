@@ -7,6 +7,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	log "github.com/sirupsen/logrus"
 )
@@ -38,7 +39,7 @@ func DoGoogleUltraLogin(cfg *config.Config, options *LoginOptions) {
 
 	_, savedPath, errLogin := manager.Login(context.Background(), constant.GoogleUltra, cfg, authOpts)
 	if errLogin != nil {
-		log.Errorf("Google AI Ultra authentication failed: %v", errLogin)
+		log.Errorf("Google AI Ultra authentication failed: %s", logging.SafeErrorDiagnostic(errLogin))
 		return
 	}
 

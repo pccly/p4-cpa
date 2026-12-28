@@ -25,6 +25,7 @@ import (
 	metaauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/meta"
 	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -609,7 +610,7 @@ func (h *Handler) commitAndCompleteBuiltinOAuthSession(ctx context.Context, stat
 	savedPath, errSave := h.saveTokenRecord(ctx, record)
 	if !alwaysTrackOutcome && !isTargeted {
 		if errSave != nil {
-			log.Errorf("%s: %v", failSaveMessage, errSave)
+			log.Errorf("%s: %s", failSaveMessage, logging.SafeErrorDiagnostic(errSave))
 			FailOAuthSessionCommit(state, oauthSaveFailureSessionError(failSaveMessage, errSave))
 			return "", false
 		}
@@ -619,7 +620,7 @@ func (h *Handler) commitAndCompleteBuiltinOAuthSession(ctx context.Context, stat
 
 	if errSave != nil && strings.TrimSpace(savedPath) == "" {
 		FailOAuthSessionCommit(state, oauthSaveFailureSessionError(failSaveMessage, errSave))
-		log.Errorf("%s: %v", failSaveMessage, errSave)
+		log.Errorf("%s: %s", failSaveMessage, logging.SafeErrorDiagnostic(errSave))
 		return "", false
 	}
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -71,7 +72,7 @@ func (h *Host) callResponseInterceptor(ctx context.Context, record capabilityRec
 	}()
 	resp, errIntercept := interceptor.InterceptResponse(ctx, req)
 	if errIntercept != nil {
-		log.Warnf("pluginhost: response interceptor %s failed: %v", record.id, errIntercept)
+		log.Warnf("pluginhost: response interceptor %s failed: %s", record.id, logging.SafeErrorDiagnostic(errIntercept))
 		return pluginapi.ResponseInterceptResponse{}, false
 	}
 	return resp, true
@@ -90,7 +91,7 @@ func (h *Host) callStreamChunkInterceptor(ctx context.Context, record capability
 	}()
 	resp, errIntercept := interceptor.InterceptStreamChunk(ctx, req)
 	if errIntercept != nil {
-		log.Warnf("pluginhost: stream chunk interceptor %s failed: %v", record.id, errIntercept)
+		log.Warnf("pluginhost: stream chunk interceptor %s failed: %s", record.id, logging.SafeErrorDiagnostic(errIntercept))
 		return pluginapi.StreamChunkInterceptResponse{}, false
 	}
 	return resp, true
@@ -320,7 +321,7 @@ func (h *Host) CompleteRequestExcept(ctx context.Context, completion pluginapi.R
 				}
 			}()
 			if errComplete := plugin.HandleRequestComplete(ctx, completion); errComplete != nil {
-				log.Warnf("pluginhost: request lifecycle plugin %s failed: %v", record.id, errComplete)
+				log.Warnf("pluginhost: request lifecycle plugin %s failed: %s", record.id, logging.SafeErrorDiagnostic(errComplete))
 			}
 		}(record, plugin, next)
 	}

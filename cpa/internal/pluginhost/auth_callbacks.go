@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -269,13 +270,18 @@ func (h *Host) listAuthFilesFromDisk() ([]pluginapi.HostAuthFileEntry, error) {
 	if authDir == "" {
 		return nil, fmt.Errorf("auth directory is unavailable")
 	}
-	entries, errReadDir := os.ReadDir(authDir)
+	root, errOpen := os.OpenRoot(authDir)
+	if errOpen != nil {
+		return nil, fmt.Errorf("failed to open auth dir: %w", errOpen)
+	}
+	defer func() { _ = root.Close() }()
+	entries, errReadDir := fs.ReadDir(root.FS(), ".")
 	if errReadDir != nil {
 		return nil, fmt.Errorf("failed to read auth dir: %w", errReadDir)
 	}
 	files := make([]pluginapi.HostAuthFileEntry, 0)
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if !entry.Type().IsRegular() {
 			continue
 		}
 		name := entry.Name()
@@ -292,7 +298,7 @@ func (h *Host) listAuthFilesFromDisk() ([]pluginapi.HostAuthFileEntry, error) {
 			fileEntry.Size = info.Size()
 			fileEntry.ModTime = info.ModTime()
 		}
-		if data, errRead := os.ReadFile(full); errRead == nil {
+		if data, errRead := root.ReadFile(name); errRead == nil {
 			var metadata map[string]any
 			if errUnmarshal := json.Unmarshal(data, &metadata); errUnmarshal == nil {
 				if provider, ok := metadata["type"].(string); ok {
@@ -416,7 +422,12 @@ func (h *Host) saveAuthFile(ctx context.Context, name string, data []byte) (stri
 	if errBuild != nil {
 		return "", errBuild
 	}
-	if errWrite := os.WriteFile(dst, data, 0o600); errWrite != nil {
+	root, errOpen := os.OpenRoot(authDir)
+	if errOpen != nil {
+		return "", fmt.Errorf("failed to open auth dir: %w", errOpen)
+	}
+	defer func() { _ = root.Close() }()
+	if errWrite := root.WriteFile(filepath.Base(dst), data, 0o600); errWrite != nil {
 		return "", fmt.Errorf("failed to write auth file: %w", errWrite)
 	}
 	if errUpsert := h.upsertAuthRecordsForPath(ctx, dst, auths); errUpsert != nil {
@@ -428,13 +439,6 @@ func (h *Host) saveAuthFile(ctx context.Context, name string, data []byte) (stri
 func (h *Host) buildAuthsFromFileData(ctx context.Context, path string, data []byte) ([]*coreauth.Auth, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, fmt.Errorf("auth path is empty")
-	}
-	if data == nil {
-		var errRead error
-		data, errRead = os.ReadFile(path)
-		if errRead != nil {
-			return nil, fmt.Errorf("failed to read auth file: %w", errRead)
-		}
 	}
 	metadata := make(map[string]any)
 	if errUnmarshal := json.Unmarshal(data, &metadata); errUnmarshal != nil {

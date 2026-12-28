@@ -214,3 +214,23 @@ func TestClientPopEnforcesEntryAndResponseByteBudgets(t *testing.T) {
 		})
 	}
 }
+
+func TestPopRejectsRedirectsAndInvalidBaseURLs(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v0/management/usage-queue" {
+			http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+			return
+		}
+		t.Error("queue client followed redirect")
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer upstream.Close()
+	if _, err := New(upstream.URL, "test").Pop(context.Background(), 1); !IsUncertainPop(err) {
+		t.Error("redirect must stop the consuming request")
+	}
+	for _, base := range []string{"ftp://example.invalid", "https://", "https://name@example.invalid", "https://example.invalid/?a=b", "https://example.invalid/#fragment"} {
+		if _, err := New(base, "").endpoint(1); err == nil {
+			t.Errorf("accepted invalid queue base %s", base)
+		}
+	}
+}

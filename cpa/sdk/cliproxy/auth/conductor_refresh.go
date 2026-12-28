@@ -2422,12 +2422,12 @@ func (m *Manager) refreshAuthForRequestAtVersion(ctx context.Context, id, failed
 		if isRefreshDeferred {
 			if logDeferred {
 				if logDeferredExpired {
-					log.Warnf("refresh deferred for expired credential %s (%s): %v", auth.Provider, auth.ID, err)
+					log.Warnf("refresh deferred for expired credential %s (%s): %s", auth.Provider, auth.ID, internallogging.SafeErrorDiagnostic(err))
 				} else {
-					log.Infof("refresh deferred for %s (%s): %v", auth.Provider, auth.ID, err)
+					log.Infof("refresh deferred for %s (%s): %s", auth.Provider, auth.ID, internallogging.SafeErrorDiagnostic(err))
 				}
 			} else {
-				log.Debugf("refresh deferred for %s (%s): %v", auth.Provider, auth.ID, err)
+				log.Debugf("refresh deferred for %s (%s): %s", auth.Provider, auth.ID, internallogging.SafeErrorDiagnostic(err))
 			}
 		} else {
 			log.Debugf("refresh canceled for %s, %s", auth.Provider, auth.ID)

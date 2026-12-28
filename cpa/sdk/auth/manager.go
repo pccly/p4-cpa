@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -122,12 +121,12 @@ func (m *Manager) Login(ctx context.Context, provider string, cfg *config.Config
 			if targetFile != "" {
 				fullPath := filepath.Join(cfg.AuthDir, targetFile)
 				var canonicalMap map[string]any
-				if raw, errRead := os.ReadFile(fullPath); errRead == nil && len(raw) > 0 {
+				if raw, errRead := coreauth.ReadAuthFileInDir(fullPath, cfg.AuthDir); errRead == nil && len(raw) > 0 {
 					_ = json.Unmarshal(raw, &canonicalMap)
 				}
 				var legacyMap map[string]any
 				if legacyPath := coreauth.LegacyExtensionlessAuthPath(record, fullPath, cfg.AuthDir, ""); legacyPath != "" {
-					if legacyRaw, errLegacyRead := os.ReadFile(legacyPath); errLegacyRead == nil && len(legacyRaw) > 0 {
+					if legacyRaw, errLegacyRead := coreauth.ReadAuthFileInDir(legacyPath, cfg.AuthDir); errLegacyRead == nil && len(legacyRaw) > 0 {
 						_ = json.Unmarshal(legacyRaw, &legacyMap)
 					}
 				}

@@ -97,3 +97,11 @@ func TestResolveAutoModel_PrefersExplicitlyRegisteredAutoModel(t *testing.T) {
 		t.Fatalf("ResolveAutoModel(%q) after unregister = %q, want %q", "auto", got, "gpt-newer-auto-test")
 	}
 }
+
+func TestHideAPIKeyNeverReturnsShortCredential(t *testing.T) {
+	for _, key := range []string{"a", "ab", "é"} {
+		if strings.Contains(util.HideAPIKey(key), key) {
+			t.Fatal("short credential exposed")
+		}
+	}
+}

@@ -16,6 +16,7 @@ import (
 	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/auth/antigravityhttp"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -445,7 +446,7 @@ func (h *Handler) resolveXAIToken(ctx context.Context, auth *coreauth.Auth, requ
 		}
 	} else if store := h.tokenStoreWithBaseDir(); store != nil && !coreauth.IsConfigAPIKeyAuth(updated) && updated.AuthKind() != coreauth.AuthKindAPIKey {
 		if _, errSave := store.Save(ctx, updated); errSave != nil {
-			log.WithError(errSave).Warn("management APICall: failed to persist refreshed xai oauth token")
+			log.WithField("error", logging.SafeErrorDiagnostic(errSave)).Warn("management APICall: failed to persist refreshed xai oauth token")
 		}
 	}
 
@@ -624,7 +625,7 @@ func (h *Handler) refreshAntigravityOAuthAccessTokenWithOptions(ctx context.Cont
 		}
 		defer func() {
 			if errClose := resp.Body.Close(); errClose != nil {
-				log.Errorf("response body close error: %v", errClose)
+				log.Error("response body close error")
 			}
 		}()
 		body, errRead := io.ReadAll(resp.Body)

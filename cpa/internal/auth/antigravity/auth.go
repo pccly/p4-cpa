@@ -1301,7 +1301,7 @@ func (o *AntigravityAuth) postOAuthTokenForm(ctx context.Context, data url.Value
 	}
 	defer func() {
 		if errClose := resp.Body.Close(); errClose != nil {
-			log.Errorf("%s: close body error: %v", opName, errClose)
+			log.Errorf("%s: close body error", opName)
 		}
 	}()
 

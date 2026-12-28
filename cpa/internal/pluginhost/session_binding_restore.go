@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
 )
@@ -957,7 +958,7 @@ func (h *Host) executeSessionBindingRestoreObserve(state *pluginSessionBindingRe
 			}
 		}()
 		if errObserve := restorer.ObserveSessionBindingRestore(callCtx, evCopy); errObserve != nil && !errors.Is(errObserve, errPluginClientClosed) {
-			log.WithField("plugin_id", task.record.id).WithError(errObserve).Debug("pluginhost: session binding restore event notification failed")
+			log.WithField("plugin_id", task.record.id).WithField("error", logging.SafeErrorDiagnostic(errObserve)).Debug("pluginhost: session binding restore event notification failed")
 		}
 	}()
 	<-finished
@@ -1086,7 +1087,7 @@ func (h *Host) deliverSessionBindingRestoreRelease(pluginID string, releaseEvent
 			continue
 		}
 		if !errors.Is(errRelease, errPluginClientClosed) {
-			log.WithField("plugin_id", record.id).WithError(errRelease).Warn("pluginhost: session binding restore release notification failed; retaining for fail-closed retry")
+			log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errRelease)).Warn("pluginhost: session binding restore release notification failed; retaining for fail-closed retry")
 		}
 		return false
 	}
@@ -1189,9 +1190,9 @@ func (h *Host) callSessionBindingRestorerLookup(
 	}
 	if errLookup != nil {
 		if errors.Is(errLookup, context.DeadlineExceeded) || (lookupCtx != nil && errors.Is(lookupCtx.Err(), context.DeadlineExceeded)) {
-			log.WithField("plugin_id", record.id).WithError(errLookup).Debug("pluginhost: session binding restore lookup timed out, falling back to normal selection")
+			log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errLookup)).Debug("pluginhost: session binding restore lookup timed out, falling back to normal selection")
 		} else {
-			log.WithField("plugin_id", record.id).WithError(errLookup).Warn("pluginhost: session binding restore lookup failed, falling back to normal selection")
+			log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errLookup)).Warn("pluginhost: session binding restore lookup failed, falling back to normal selection")
 		}
 		return pluginapi.SessionBindingRestoreLookupResponse{}, false, errLookup
 	}

@@ -1795,7 +1795,7 @@ func hashPluginArtifactFile(path string) string {
 	if cleaned == "" {
 		return ""
 	}
-	file, errOpen := os.Open(cleaned)
+	file, errOpen := os.OpenInRoot(filepath.Dir(cleaned), filepath.Base(cleaned))
 	if errOpen != nil {
 		return ""
 	}

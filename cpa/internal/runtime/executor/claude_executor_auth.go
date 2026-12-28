@@ -7,6 +7,7 @@ import (
 	"time"
 
 	claudeauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -103,7 +104,7 @@ func (e *ClaudeExecutor) PrepareRequestAuth(ctx context.Context, auth *cliproxya
 			return nil, errContext
 		}
 		if isClaudeOAuthScope403(errProfile) {
-			log.Debugf("Claude OAuth account profile lookup returned 403 for auth %s: %v (falling back to stable credential identity)", auth.ID, errProfile)
+			log.Debugf("Claude OAuth account profile lookup returned 403 for auth %s: %s (falling back to stable credential identity)", auth.ID, logging.SafeErrorDiagnostic(errProfile))
 			seed := helps.ClaudeCLIAuthIdentitySeed(auth)
 			if seed == "" {
 				seed = "claude-oauth-fallback|" + apiKey

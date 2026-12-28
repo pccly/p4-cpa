@@ -2089,7 +2089,7 @@ func doClaudeUpstreamRequest(client *http.Client, req *http.Request, body []byte
 	}
 	if resp != nil && resp.Body != nil {
 		if errClose := resp.Body.Close(); errClose != nil {
-			log.Errorf("claude executor: close rejected compressed response body error: %v", errClose)
+			log.Error("claude executor: close rejected compressed response body error")
 		}
 	}
 	return client.Do(req)

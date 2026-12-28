@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/htmlsanitize"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
@@ -547,7 +548,7 @@ func (h *Host) ServeScopedManagementHTTP(w http.ResponseWriter, r *http.Request,
 		return errScope
 	}
 	if errHandle != nil {
-		log.Warnf("pluginhost: scoped management handler %s failed: %v", record.pluginID, errHandle)
+		log.Warnf("pluginhost: scoped management handler %s failed: %s", record.pluginID, logging.SafeErrorDiagnostic(errHandle))
 		http.Error(w, "plugin management handler failed", http.StatusBadGateway)
 		return nil
 	}

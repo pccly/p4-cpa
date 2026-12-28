@@ -105,7 +105,7 @@ func RecordAPIRequest(ctx context.Context, cfg *config.Config, info UpstreamRequ
 		case info.BodyWriter != nil && info.BodyLen != 0:
 			n, errStream := info.BodyWriter.WriteTo(b)
 			if errStream != nil {
-				log.WithError(errStream).Warn("failed to stream api request body to log builder")
+				log.WithField("error", logging.SafeErrorDiagnostic(errStream)).Warn("failed to stream api request body to log builder")
 			}
 			if n == 0 {
 				b.WriteString("<empty>")
@@ -125,7 +125,7 @@ func RecordAPIRequest(ctx context.Context, cfg *config.Config, info UpstreamRequ
 			case info.BodyWriter != nil && info.BodyLen != 0:
 				n, errBody := source.AppendWriterTo(info.BodyWriter)
 				if errBody != nil {
-					log.WithError(errBody).Warn("failed to stream api request body log part")
+					log.WithField("error", logging.SafeErrorDiagnostic(errBody)).Warn("failed to stream api request body log part")
 				} else if n == 0 {
 					if errEmpty := source.AppendBytes([]byte("<empty>")); errEmpty != nil {
 						log.WithError(errEmpty).Warn("failed to append empty api request log part")
@@ -1173,25 +1173,8 @@ func formatAuthInfo(info UpstreamRequestLog) string {
 		parts = append(parts, fmt.Sprintf("label=%s", trimmed))
 	}
 
-	authType := strings.ToLower(strings.TrimSpace(info.AuthType))
-	authValue := strings.TrimSpace(info.AuthValue)
-	switch authType {
-	case "api_key":
-		if authValue != "" {
-			parts = append(parts, fmt.Sprintf("type=api_key value=%s", util.HideAPIKey(authValue)))
-		} else {
-			parts = append(parts, "type=api_key")
-		}
-	case "oauth":
-		parts = append(parts, "type=oauth")
-	default:
-		if authType != "" {
-			if authValue != "" {
-				parts = append(parts, fmt.Sprintf("type=%s value=%s", authType, authValue))
-			} else {
-				parts = append(parts, fmt.Sprintf("type=%s", authType))
-			}
-		}
+	if authType := strings.ToLower(strings.TrimSpace(info.AuthType)); authType != "" {
+		parts = append(parts, "type="+authType)
 	}
 
 	return strings.Join(parts, ", ")

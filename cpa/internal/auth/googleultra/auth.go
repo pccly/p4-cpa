@@ -320,7 +320,7 @@ func (a *GoogleUltraAuth) RevokeToken(ctx context.Context, refreshToken string) 
 	}
 	defer func() {
 		if errClose := resp.Body.Close(); errClose != nil {
-			log.Errorf("google-ultra: close revoke response body error: %v", errClose)
+			log.Error("google-ultra: close revoke response body error")
 		}
 	}()
 
@@ -386,7 +386,7 @@ func (a *GoogleUltraAuth) postToken(ctx context.Context, form url.Values, priv *
 	}
 	defer func() {
 		if errClose := resp.Body.Close(); errClose != nil {
-			log.Errorf("google-ultra: close token response body error: %v", errClose)
+			log.Error("google-ultra: close token response body error")
 		}
 	}()
 

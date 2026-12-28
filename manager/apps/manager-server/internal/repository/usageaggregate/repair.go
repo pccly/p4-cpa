@@ -181,7 +181,7 @@ func (r *repository) RepairHourlyIdentity(
 		DryRun:           validated.DryRun,
 		InspectedBuckets: inspectedBuckets,
 		DriftedBuckets:   len(driftedBuckets),
-		Buckets:          make([]HourlyIdentityRepairBucketResult, 0, min(len(driftedBuckets), validated.MaxBuckets)),
+		Buckets:          []HourlyIdentityRepairBucketResult{},
 	}
 
 	targetBuckets := driftedBuckets

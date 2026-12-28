@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -570,15 +571,19 @@ func (f *responsesSSEFramer) repairErrorPayload(payload []byte) []byte {
 			errText = string(shiftedErrText)
 		}
 	}
-	seq := 0
+	var number int64
 	if origSeq, okSeq := responsesPayloadSequenceNumber(payload); okSeq {
-		seq = int(clampShiftedSequenceNumber(origSeq, f.droppedSeq))
+		number = clampShiftedSequenceNumber(origSeq, f.droppedSeq)
 	} else if s := ojson.GetBytesNoCopy(payload, "sequence_number"); s.Exists() {
-		seq = int(s.Int())
+		number = s.Int()
 	} else if origSeq := ojson.Get(errText, "sequence_number"); origSeq.Exists() {
-		seq = int(origSeq.Int())
-	} else if f != nil && f.dataFrames > 0 {
-		seq = f.dataFrames - 1
+		number = origSeq.Int()
+	} else if f.dataFrames > 0 {
+		number = int64(f.dataFrames - 1)
+	}
+	seq := 0
+	if number >= 0 && number <= math.MaxInt {
+		seq = int(number)
 	}
 	if failureEvent == "response.failed" {
 		chunk := handlers.BuildOpenAIResponsesStreamFailedChunk(status, errText, seq)

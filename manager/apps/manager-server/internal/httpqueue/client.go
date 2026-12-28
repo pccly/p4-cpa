@@ -45,11 +45,11 @@ func (e *StatusError) Unwrap() error {
 	}
 	return nil
 }
+
 const (
 	DefaultMaxEntryBytes    int64 = 4 << 20  // 4 MiB per usage event entry
 	DefaultMaxResponseBytes int64 = 32 << 20 // 32 MiB per consuming POP response
 )
-
 
 type Client struct {
 	BaseURL          string
@@ -75,7 +75,7 @@ func (c *Client) maxResponseBytes() int64 {
 
 func New(baseURL string, managementKey string) *Client {
 	return &Client{
-		BaseURL:       strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		BaseURL:       strings.TrimSpace(baseURL),
 		ManagementKey: strings.TrimSpace(managementKey),
 		HTTPClient:    &http.Client{Timeout: 30 * time.Second},
 	}
@@ -97,7 +97,7 @@ func (c *Client) Pop(ctx context.Context, count int) ([]string, error) {
 		ctx = context.Background()
 	}
 	reqCtx := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		GotConn: func(httptrace.GotConnInfo) { sentOnWire.Store(true) },
+		GotConn:      func(httptrace.GotConnInfo) { sentOnWire.Store(true) },
 		WroteHeaders: func() { sentOnWire.Store(true) },
 		WroteRequest: func(httptrace.WroteRequestInfo) { sentOnWire.Store(true) },
 	})
@@ -113,7 +113,9 @@ func (c *Client) Pop(ctx context.Context, count int) ([]string, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
-	res, err := client.Do(req)
+	consumer := *client
+	consumer.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := consumer.Do(req)
 	if err != nil {
 		if sentOnWire.Load() {
 			return nil, fmt.Errorf("%w: %w", ErrUncertainPop, err)
@@ -202,17 +204,19 @@ func (c *Client) Pop(ctx context.Context, count int) ([]string, error) {
 }
 
 func (c *Client) endpoint(count int) (string, error) {
-	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	base := strings.TrimSpace(c.BaseURL)
 	if base == "" {
 		return "", errors.New("upstream URL is empty")
 	}
 	if !strings.Contains(base, "://") {
 		base = "http://" + base
 	}
-	parsed, err := url.Parse(base + "/v0/management/usage-queue")
-	if err != nil {
-		return "", err
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" ||
+		parsed.User != nil || strings.ContainsAny(base, "?#") {
+		return "", errors.New("invalid usage queue URL")
 	}
+	parsed = parsed.JoinPath("v0/management/usage-queue")
 	query := parsed.Query()
 	query.Set("count", strconv.Itoa(count))
 	parsed.RawQuery = query.Encode()

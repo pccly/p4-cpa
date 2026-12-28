@@ -110,14 +110,58 @@ func ResolveDeleteAuthPath(id, baseDir string, requireDir bool) (exactPath strin
 	return exactPath, fallbackJSONPath, nil
 }
 
-func pathWithinDir(path, dir string) bool {
+func relativeAuthPath(path, dir string) (string, error) {
 	absPath, errPath := filepath.Abs(path)
 	absDir, errDir := filepath.Abs(dir)
-	if errPath != nil || errDir != nil {
-		return false
+	if errPath != nil || errDir != nil || strings.TrimSpace(dir) == "" {
+		return "", fmt.Errorf("invalid auth path")
 	}
 	rel, errRel := filepath.Rel(absDir, absPath)
-	return errRel == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	if errRel != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("auth path escapes directory")
+	}
+	return rel, nil
+}
+
+func pathWithinDir(path, dir string) bool {
+	_, err := relativeAuthPath(path, dir)
+	return err == nil
+}
+
+func ReadAuthFileInDir(path, dir string) ([]byte, error) {
+	rel, err := relativeAuthPath(path, dir)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.ReadFile(rel)
+}
+
+func ValidateAuthSavePath(path, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	rel, err := relativeAuthPath(path, dir)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	_, err = root.Stat(rel)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }
 
 // AuthFileExistsNotDir reports whether path exists on disk and is not a directory.

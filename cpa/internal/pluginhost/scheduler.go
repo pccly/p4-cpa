@@ -11,6 +11,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
 )
@@ -207,7 +208,7 @@ func (h *Host) callSchedulerContinuity(ctx context.Context, record capabilityRec
 	req.Plugin = record.meta
 	resp, errEval := continuity.Continuity(ctx, req)
 	if errEval != nil {
-		log.WithField("plugin_id", record.id).WithError(errEval).Warn("pluginhost: scheduler continuity evaluation failed")
+		log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errEval)).Warn("pluginhost: scheduler continuity evaluation failed")
 		return pluginapi.SchedulerContinuityResponse{}, true, errEval
 	}
 	resp.Decision = pluginapi.SchedulerContinuityDecision(strings.ToLower(strings.TrimSpace(string(resp.Decision))))
@@ -740,9 +741,9 @@ func (h *Host) callScheduler(ctx context.Context, record capabilityRecord, req p
 	}
 	if errPick != nil {
 		if errors.Is(errPick, context.Canceled) || errors.Is(errPick, context.DeadlineExceeded) {
-			log.WithField("plugin_id", record.id).WithError(errPick).Debug("pluginhost: scheduler auth pick canceled")
+			log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errPick)).Debug("pluginhost: scheduler auth pick canceled")
 		} else {
-			log.WithField("plugin_id", record.id).WithError(errPick).Warn("pluginhost: scheduler rejected auth pick")
+			log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errPick)).Warn("pluginhost: scheduler rejected auth pick")
 		}
 		return pluginapi.SchedulerPickResponse{}, true, errPick
 	}

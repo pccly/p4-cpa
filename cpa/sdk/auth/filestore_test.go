@@ -832,3 +832,23 @@ func TestFileStorePluginPrefixPatch(t *testing.T) {
 		t.Errorf("patched prefix=%q, want other/project", got)
 	}
 }
+
+func TestCodexSaveConfinesExplicitAndRelativePaths(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "auths")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFileTokenStore()
+	store.SetBaseDir(dir)
+	for _, record := range []*cliproxyauth.Auth{
+		{ID: "demo", Attributes: map[string]string{"path": filepath.Join(root, "outside.json")}},
+		{ID: "demo", FileName: "../escape.json"},
+	} {
+		record.Provider = "codex"
+		record.Metadata = map[string]any{"type": "codex"}
+		if _, err := store.Save(context.Background(), record); err == nil {
+			t.Error("saved credential outside auth directory")
+		}
+	}
+}

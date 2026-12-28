@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
 )
@@ -86,7 +87,7 @@ func (h *Host) callModelRouter(ctx context.Context, pluginID string, router plug
 	}()
 	resp, errRoute := router.RouteModel(ctx, req)
 	if errRoute != nil {
-		log.WithField("plugin_id", pluginID).WithError(errRoute).Warn("pluginhost: model router failed")
+		log.WithField("plugin_id", pluginID).WithField("error", logging.SafeErrorDiagnostic(errRoute)).Warn("pluginhost: model router failed")
 		return pluginapi.ModelRouteResponse{}, false
 	}
 	return resp, true

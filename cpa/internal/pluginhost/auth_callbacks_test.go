@@ -1163,3 +1163,32 @@ func TestHostAuthModelsCallbackValidationAndEmptyManager(t *testing.T) {
 		t.Fatal("expected error for unknown auth_index, got nil")
 	}
 }
+
+func TestHostFilesStayInsideConfiguredDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	initial := []byte(`{"type":"demo","email":"outside@example.com"}`)
+	if err := os.WriteFile(outside, initial, 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "linked.json")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skip(err)
+	}
+	h := New()
+	h.runtimeConfig = &config.Config{AuthDir: dir}
+	h.SetAuthManager(coreauth.NewManager(nil, nil, nil))
+	if hashPluginArtifactFile(link) != "" {
+		t.Error("hashed an external symlink target")
+	}
+	entries, err := h.listAuthFilesFromDisk()
+	if err != nil || len(entries) != 0 {
+		t.Error("listed an external symlink target")
+	}
+	if _, err := h.saveAuthFile(context.Background(), "linked.json", []byte(`{"type":"demo"}`)); err == nil {
+		t.Error("accepted an external symlink target")
+	}
+	if data, err := os.ReadFile(outside); err != nil || string(data) != string(initial) {
+		t.Error("external file changed")
+	}
+}

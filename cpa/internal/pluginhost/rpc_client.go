@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
@@ -660,7 +661,7 @@ func (a *rpcPluginAdapter) notifySchedulerPickCancel(pluginMeta pluginapi.Metada
 	cancelCtx, cancelTimeout := context.WithTimeout(context.Background(), schedulerPickCancelTimeout)
 	defer cancelTimeout()
 	if _, errCancel := callPlugin[rpcEmptyResponse](cancelCtx, a.client, pluginabi.MethodSchedulerPickCancel, cancelReq); errCancel != nil && !errors.Is(errCancel, errPluginClientClosed) {
-		log.WithField("plugin_id", a.id).WithError(errCancel).Debug("pluginhost: scheduler pick cancel notification failed")
+		log.WithField("plugin_id", a.id).WithField("error", logging.SafeErrorDiagnostic(errCancel)).Debug("pluginhost: scheduler pick cancel notification failed")
 	}
 }
 
@@ -1030,7 +1031,7 @@ func (a *rpcPluginAdapter) deliverUsage(ctx context.Context, record pluginapi.Us
 		return nil
 	}
 	if _, errCall := callPlugin[rpcEmptyResponse](ctx, a.client, pluginabi.MethodUsageHandle, record); errCall != nil {
-		log.Debugf("pluginhost: usage.handle to %s failed: %v", a.id, errCall)
+		log.Debugf("pluginhost: usage.handle to %s failed: %s", a.id, logging.SafeErrorDiagnostic(errCall))
 		return errCall
 	}
 	return nil

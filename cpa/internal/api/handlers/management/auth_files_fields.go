@@ -460,12 +460,12 @@ func (h *Handler) mergeExistingAuthFileMetadata(record *coreauth.Auth) {
 		}
 		if fullPath != "" {
 			var canonicalMap map[string]any
-			if raw, errRead := os.ReadFile(fullPath); errRead == nil && len(raw) > 0 {
+			if raw, errRead := coreauth.ReadAuthFileInDir(fullPath, cfg.AuthDir); errRead == nil && len(raw) > 0 {
 				_ = json.Unmarshal(raw, &canonicalMap)
 			}
 			var legacyMap map[string]any
 			if legacyPath := coreauth.LegacyExtensionlessAuthPath(record, fullPath, cfg.AuthDir, ""); legacyPath != "" {
-				if legacyRaw, errLegacyRead := os.ReadFile(legacyPath); errLegacyRead == nil && len(legacyRaw) > 0 {
+				if legacyRaw, errLegacyRead := coreauth.ReadAuthFileInDir(legacyPath, cfg.AuthDir); errLegacyRead == nil && len(legacyRaw) > 0 {
 					_ = json.Unmarshal(legacyRaw, &legacyMap)
 				}
 			}

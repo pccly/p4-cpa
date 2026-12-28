@@ -8,6 +8,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
@@ -150,7 +151,7 @@ func (h *Host) callCompactionCompact(ctx context.Context, record capabilityRecor
 	}()
 	resp, errCompact := provider.Compact(ctx, req)
 	if errCompact != nil {
-		log.WithField("plugin_id", record.id).WithError(errCompact).Warn("pluginhost: compaction provider compact failed")
+		log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errCompact)).Warn("pluginhost: compaction provider compact failed")
 		return pluginapi.CompactionResponse{}, false
 	}
 	return resp, true
@@ -169,7 +170,7 @@ func (h *Host) callCompactionSeal(ctx context.Context, record capabilityRecord, 
 	}()
 	resp, errSeal := provider.SealCompaction(ctx, req)
 	if errSeal != nil {
-		log.WithField("plugin_id", record.id).WithError(errSeal).Warn("pluginhost: compaction provider seal failed")
+		log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errSeal)).Warn("pluginhost: compaction provider seal failed")
 		return pluginapi.CompactionSealResponse{}, false
 	}
 	return resp, true
@@ -188,7 +189,7 @@ func (h *Host) callCompactionExpand(ctx context.Context, record capabilityRecord
 	}()
 	resp, errExpand := provider.ExpandCompaction(ctx, req)
 	if errExpand != nil {
-		log.WithField("plugin_id", record.id).WithError(errExpand).Warn("pluginhost: compaction provider expand failed")
+		log.WithField("plugin_id", record.id).WithField("error", logging.SafeErrorDiagnostic(errExpand)).Warn("pluginhost: compaction provider expand failed")
 		return pluginapi.CompactionExpandResponse{}, false
 	}
 	return resp, true

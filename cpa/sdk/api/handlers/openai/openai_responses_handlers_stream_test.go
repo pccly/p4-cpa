@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -969,5 +970,23 @@ func TestResponsesSSEFramer_CodexClientFiltersRateLimitsAndTiming(t *testing.T) 
 	}
 	if !strings.Contains(got, "event: response.completed") {
 		t.Fatalf("expected response.completed in output, got: %q", got)
+	}
+}
+
+func TestRepairFailedResponseRejectsInvalidSequence(t *testing.T) {
+	large := int64(2147483648)
+	if strconv.IntSize == 32 {
+		large = 0
+	}
+	for _, tc := range []struct {
+		value string
+		want  int64
+	}{{"-1", 0}, {"27", 27}, {"2147483648", large}} {
+		f := &responsesSSEFramer{}
+		p := f.repairErrorPayload([]byte(`{"type":"response.failed","response":{"status":"failed","error":{"message":"test"}},"sequence_number":` + tc.value + `}`))
+		raw := bytes.TrimSpace(bytes.TrimPrefix(p, []byte("event: response.failed\ndata: ")))
+		if got := ojson.GetBytesNoCopy(raw, "sequence_number"); !got.Exists() || got.Int() != tc.want {
+			t.Fatalf("sequence %s: got %s want %d", tc.value, got.Raw, tc.want)
+		}
 	}
 }

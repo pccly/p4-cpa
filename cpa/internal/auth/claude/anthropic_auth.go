@@ -16,6 +16,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 )
@@ -334,11 +335,11 @@ func (o *ClaudeAuth) FetchOAuthRoles(ctx context.Context, accessToken string) (j
 func (o *ClaudeAuth) inspectOAuthAccount(ctx context.Context, accessToken string) *OAuthProfile {
 	profile, errProfile := o.FetchOAuthProfile(ctx, accessToken)
 	if errProfile != nil {
-		log.Warnf("fetch Claude OAuth profile after token exchange: %v", errProfile)
+		log.Warnf("fetch Claude OAuth profile after token exchange: %s", logging.SafeErrorDiagnostic(errProfile))
 		profile = nil
 	}
 	if _, errRoles := o.FetchOAuthRoles(ctx, accessToken); errRoles != nil {
-		log.Warnf("fetch Claude OAuth claude_cli roles after token exchange: %v", errRoles)
+		log.Warnf("fetch Claude OAuth claude_cli roles after token exchange: %s", logging.SafeErrorDiagnostic(errRoles))
 	}
 	return profile
 }
@@ -653,7 +654,7 @@ func (o *ClaudeAuth) refreshTokensSingleFlight(ctx context.Context, refreshToken
 	}
 	profile, errProfile := o.FetchOAuthProfile(ctx, tokenResp.AccessToken)
 	if errProfile != nil {
-		log.Warnf("fetch Claude OAuth profile after refresh: %v", errProfile)
+		log.Warnf("fetch Claude OAuth profile after refresh: %s", logging.SafeErrorDiagnostic(errProfile))
 		return tokenData, nil
 	}
 	tokenData.ProfileResolved = true

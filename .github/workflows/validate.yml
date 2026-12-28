@@ -40,6 +40,8 @@ jobs:
         working-directory: cpa
       - run: go build ./cmd/server
         working-directory: cpa
+      - run: cargo test --locked
+        working-directory: cpa/examples/plugin/host-callback/rust
   manager:
     runs-on: ubuntu-latest
     steps:

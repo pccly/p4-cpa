@@ -50,10 +50,18 @@ fn callbacks_survive_host_table_reuse_and_stop_on_shutdown() {
         assert_eq!(calls.load(Ordering::Relaxed), 4);
         plugin.shutdown.unwrap()();
         run();
+        assert_eq!(calls.load(Ordering::Relaxed), 4);
+        host.call = Some(record);
         assert_eq!(cliproxy_plugin_init(&host, &mut plugin), 0);
         run();
+        assert_eq!(calls.load(Ordering::Relaxed), 6);
         assert_eq!(cliproxy_plugin_init(ptr::null(), &mut plugin), 0);
         run();
-        assert_eq!(calls.load(Ordering::Relaxed), 4);
+        assert_eq!(calls.load(Ordering::Relaxed), 6);
+        assert_eq!(cliproxy_plugin_init(&host, &mut plugin), 0);
+        host.call = None;
+        assert_eq!(cliproxy_plugin_init(&host, &mut plugin), 0);
+        run();
+        assert_eq!(calls.load(Ordering::Relaxed), 6);
     }
 }

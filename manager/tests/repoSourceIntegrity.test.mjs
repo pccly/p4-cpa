@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 const FORBIDDEN_INVISIBLE_CODE_POINTS = new Set([
@@ -152,6 +153,48 @@ describe('repo source integrity', () => {
     expect(panelHtml).toContain("response.headers.get('X-CPAMP-Asset')");
     expect(panelHtml).toContain("{ id: 'cpamp-favicon', marker: 'favicon' }");
     expect(panelHtml).toContain("{ id: 'cpamp-apple-touch-icon', marker: 'apple-touch-icon' }");
+  });
+
+  it('only uses embedded icon data of the expected type when the asset probe fails', async () => {
+    const html = readFileSync(path.resolve(repoRoot, 'apps/web/index.html'), 'utf8');
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    for (const { id, href, dataUrlPrefix, webPath } of WEB_ICON_ASSETS) {
+      const valid =
+        dataUrlPrefix + readFileSync(path.resolve(repoRoot, webPath)).toString('base64');
+      const other = WEB_ICON_ASSETS.find((asset) => asset.id !== id).dataUrlPrefix;
+      for (const fallback of [
+        null,
+        '',
+        'https://example.invalid/icon',
+        'data:text/html;base64,QQ==',
+        other + 'QQ==',
+        dataUrlPrefix + 'bad<',
+        dataUrlPrefix + 'QQ',
+        valid,
+      ]) {
+        const link = {
+          id,
+          href,
+          getAttribute(name) {
+            return name === 'href' ? this.href : fallback;
+          },
+          setAttribute(name, value) {
+            this[name] = value;
+          },
+        };
+        vm.runInNewContext(script, {
+          document: { getElementById: (key) => (key === id ? link : null) },
+          window: {
+            fetch: async () => {
+              if (id === 'cpamp-favicon') throw new Error('offline');
+              return { ok: false };
+            },
+          },
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(link.href).toBe(fallback === valid ? valid : href);
+      }
+    }
   });
 
   it('detects bidi override and zero-width characters', () => {

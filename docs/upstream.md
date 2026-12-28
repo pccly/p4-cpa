@@ -164,6 +164,11 @@ reset-first routing, subscription limits and extra-usage controls, HTTP by
 default for Codex, model filtering and log redaction. The config checker now
 accepts all three reset-first aliases.
 
+Keep Antigravity Unified OAuth credentials out of the source tree on future
+imports. P4 reads `ANTIGRAVITY_UNIFIED_CLIENT_ID` and
+`ANTIGRAVITY_UNIFIED_CLIENT_SECRET` at runtime and defaults to consumer PKCE
+for new logins unless both are set.
+
 Manager adds explicit management key replacement, request body limits, collector
 retries and pricing coverage diagnostics. P4 branding, model throughput and
 disabled release polling remain in place. Both services build with Go 1.26.12.

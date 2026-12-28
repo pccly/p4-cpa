@@ -112,7 +112,11 @@ affinity. Hosting, authentication, and backup procedures are in
 Antigravity uses consumer PKCE login by default. To enable Unified login, supply
 both `ANTIGRAVITY_UNIFIED_CLIENT_ID` and `ANTIGRAVITY_UNIFIED_CLIENT_SECRET`
 in the private Compose environment and recreate the proxy. Keep the same pair
-available for refresh. Credentials marked as Unified require that pair.
+available for refresh. Set `"oauth_client": "unified"` on imported Unified
+credentials so the proxy can identify them even when the pair is missing.
+A `client_id` alone only identifies Unified credentials when it matches the
+configured ID. Without that match or a Unified marker, refresh uses the
+consumer client.
 
 ## Modify source and integrate upstream
 

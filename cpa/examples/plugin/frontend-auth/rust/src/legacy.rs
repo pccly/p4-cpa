@@ -32,15 +32,12 @@ pub struct CliproxyPluginApi {
     shutdown: Option<PluginShutdown>,
 }
 
-static mut STORED_HOST: *const CliproxyHostApi = ptr::null();
-
 #[no_mangle]
-pub extern "C" fn cliproxy_plugin_init(host: *const CliproxyHostApi, plugin: *mut CliproxyPluginApi) -> i32 {
+pub unsafe extern "C" fn cliproxy_plugin_init(_host: *const CliproxyHostApi, plugin: *mut CliproxyPluginApi) -> i32 {
     if plugin.is_null() {
         return 1;
     }
     unsafe {
-        STORED_HOST = host;
         (*plugin).abi_version = ABI_VERSION;
         (*plugin).call = Some(plugin_call);
         (*plugin).free_buffer = Some(plugin_free);
@@ -95,33 +92,5 @@ fn write_response(response: *mut CliproxyBuffer, text: &str) {
     unsafe {
         (*response).ptr = ptr;
         (*response).len = len;
-    }
-}
-
-#[allow(dead_code)]
-fn call_host(method: &str, payload: &str) {
-    unsafe {
-        if STORED_HOST.is_null() {
-            return;
-        }
-        let host = &*STORED_HOST;
-        let Some(call) = host.call else {
-            return;
-        };
-        let mut method_bytes = method.as_bytes().to_vec();
-        method_bytes.push(0);
-        let mut response = CliproxyBuffer { ptr: ptr::null_mut(), len: 0 };
-        let rc = call(
-            host.host_ctx,
-            method_bytes.as_ptr() as *const c_char,
-            payload.as_ptr(),
-            payload.len(),
-            &mut response,
-        );
-        if rc == 0 && !response.ptr.is_null() {
-            if let Some(free_buffer) = host.free_buffer {
-                free_buffer(response.ptr as *mut std::ffi::c_void, response.len);
-            }
-        }
     }
 }

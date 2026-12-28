@@ -32,15 +32,15 @@ pub struct CliproxyPluginApi {
     shutdown: Option<PluginShutdown>,
 }
 
-static mut STORED_HOST: *const CliproxyHostApi = ptr::null();
-
 #[no_mangle]
-pub extern "C" fn cliproxy_plugin_init(host: *const CliproxyHostApi, plugin: *mut CliproxyPluginApi) -> i32 {
+pub unsafe extern "C" fn cliproxy_plugin_init(host: *const CliproxyHostApi, plugin: *mut CliproxyPluginApi) -> i32 {
     if plugin.is_null() {
         return 1;
     }
     unsafe {
-        STORED_HOST = host;
+        *HOST.lock().unwrap() = host.as_ref().and_then(|h| {
+            Some((h.host_ctx as usize, h.call?, h.free_buffer))
+        });
         (*plugin).abi_version = ABI_VERSION;
         (*plugin).call = Some(plugin_call);
         (*plugin).free_buffer = Some(plugin_free);
@@ -85,7 +85,7 @@ unsafe extern "C" fn plugin_free(ptr: *mut std::ffi::c_void, len: usize) {
     }
 }
 
-unsafe extern "C" fn plugin_shutdown() {}
+unsafe extern "C" fn plugin_shutdown() { *HOST.lock().unwrap() = None; }
 
 fn write_response(response: *mut CliproxyBuffer, text: &str) {
     if response.is_null() {
@@ -101,30 +101,31 @@ fn write_response(response: *mut CliproxyBuffer, text: &str) {
     }
 }
 
-#[allow(dead_code)]
+static HOST: std::sync::Mutex<Option<(usize, HostCall, Option<HostFree>)>> = std::sync::Mutex::new(None);
+
 fn call_host(method: &str, payload: &str) {
+    let host = *HOST.lock().unwrap();
+    let Some((ctx, call, free_buffer)) = host else {
+        return;
+    };
     unsafe {
-        if STORED_HOST.is_null() {
-            return;
-        }
-        let host = &*STORED_HOST;
-        let Some(call) = host.call else {
-            return;
-        };
         let mut method_bytes = method.as_bytes().to_vec();
         method_bytes.push(0);
         let mut response = CliproxyBuffer { ptr: ptr::null_mut(), len: 0 };
         let rc = call(
-            host.host_ctx,
+            ctx as *mut std::ffi::c_void,
             method_bytes.as_ptr() as *const c_char,
             payload.as_ptr(),
             payload.len(),
             &mut response,
         );
         if rc == 0 && !response.ptr.is_null() {
-            if let Some(free_buffer) = host.free_buffer {
+            if let Some(free_buffer) = free_buffer {
                 free_buffer(response.ptr as *mut std::ffi::c_void, response.len);
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -181,13 +181,6 @@ func InArray(hystack []string, needle string) bool {
 	return false
 }
 
-// HideAPIKey obscures an API key for logging purposes, showing only the first and last few characters.
-//
-// Parameters:
-//   - apiKey: The API key to hide.
-//
-// Returns:
-//   - string: The obscured API key.
 func HideAPIKey(apiKey string) string {
 	if len(apiKey) > 8 {
 		return apiKey[:4] + "..." + apiKey[len(apiKey)-4:]
@@ -196,7 +189,10 @@ func HideAPIKey(apiKey string) string {
 	} else if len(apiKey) > 2 {
 		return apiKey[:1] + "..." + apiKey[len(apiKey)-1:]
 	}
-	return apiKey
+	if apiKey == "" {
+		return ""
+	}
+	return "[REDACTED]"
 }
 
 // maskAuthorizationHeader masks the Authorization header value while preserving the auth type prefix.

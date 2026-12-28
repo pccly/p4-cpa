@@ -14,10 +14,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
-	"golang.org/x/sync/singleflight"
 )
 
 // OAuth configuration constants for Claude/Anthropic
@@ -46,7 +47,7 @@ const (
 )
 
 var (
-	claudeRefreshGroup singleflight.Group
+	claudeRefreshGroup baseauth.RefreshSingleFlight[*ClaudeTokenData]
 	claudeRefreshMu    sync.Mutex
 	claudeRefreshBlock = make(map[string]time.Time)
 )
@@ -86,7 +87,7 @@ func resetClaudeRefreshState() {
 	claudeRefreshMu.Lock()
 	defer claudeRefreshMu.Unlock()
 	claudeRefreshBlock = make(map[string]time.Time)
-	claudeRefreshGroup = singleflight.Group{}
+	claudeRefreshGroup.Clear()
 }
 
 func claudeRefreshBlockedUntil(refreshToken string) time.Time {
@@ -334,11 +335,11 @@ func (o *ClaudeAuth) FetchOAuthRoles(ctx context.Context, accessToken string) (j
 func (o *ClaudeAuth) inspectOAuthAccount(ctx context.Context, accessToken string) *OAuthProfile {
 	profile, errProfile := o.FetchOAuthProfile(ctx, accessToken)
 	if errProfile != nil {
-		log.Warnf("fetch Claude OAuth profile after token exchange: %v", errProfile)
+		log.Warnf("fetch Claude OAuth profile after token exchange: %s", logging.SafeErrorDiagnostic(errProfile))
 		profile = nil
 	}
 	if _, errRoles := o.FetchOAuthRoles(ctx, accessToken); errRoles != nil {
-		log.Warnf("fetch Claude OAuth claude_cli roles after token exchange: %v", errRoles)
+		log.Warnf("fetch Claude OAuth claude_cli roles after token exchange: %s", logging.SafeErrorDiagnostic(errRoles))
 	}
 	return profile
 }
@@ -549,20 +550,27 @@ func (o *ClaudeAuth) RefreshTokens(ctx context.Context, refreshToken string) (*C
 		}
 	}
 
-	result, err, _ := claudeRefreshGroup.Do(refreshToken, func() (interface{}, error) {
-		refreshCtx, cancelRefresh := context.WithTimeout(context.WithoutCancel(ctx), claudeRefreshTimeout)
-		defer cancelRefresh()
-		if errReadiness := claudeRefreshReadiness(refreshCtx); errReadiness != nil {
-			return nil, errReadiness
-		}
-		refreshCtx = context.WithValue(refreshCtx, claudeRefreshHandshakeTimeoutContextKey{}, claudeRefreshHandshakeTimeout)
-		return o.refreshTokensSingleFlight(refreshCtx, refreshToken)
-	})
+	skipReadiness := baseauth.ShouldSkipRefreshReadiness(ctx)
+	tokenData, err := claudeRefreshGroup.Do(
+		ctx,
+		refreshToken,
+		skipReadiness,
+		func(callCtx context.Context) error {
+			readinessCtx, cancelReadiness := context.WithTimeout(context.WithoutCancel(callCtx), claudeRefreshTimeout)
+			defer cancelReadiness()
+			return claudeRefreshReadiness(readinessCtx)
+		},
+		func(callCtx context.Context) (*ClaudeTokenData, error) {
+			refreshCtx, cancelRefresh := context.WithTimeout(context.WithoutCancel(callCtx), claudeRefreshTimeout)
+			defer cancelRefresh()
+			refreshCtx = context.WithValue(refreshCtx, claudeRefreshHandshakeTimeoutContextKey{}, claudeRefreshHandshakeTimeout)
+			return o.refreshTokensSingleFlight(refreshCtx, refreshToken)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
-	tokenData, ok := result.(*ClaudeTokenData)
-	if !ok || tokenData == nil {
+	if tokenData == nil {
 		return nil, fmt.Errorf("token refresh failed: invalid single-flight result")
 	}
 	return tokenData, nil
@@ -646,7 +654,7 @@ func (o *ClaudeAuth) refreshTokensSingleFlight(ctx context.Context, refreshToken
 	}
 	profile, errProfile := o.FetchOAuthProfile(ctx, tokenResp.AccessToken)
 	if errProfile != nil {
-		log.Warnf("fetch Claude OAuth profile after refresh: %v", errProfile)
+		log.Warnf("fetch Claude OAuth profile after refresh: %s", logging.SafeErrorDiagnostic(errProfile))
 		return tokenData, nil
 	}
 	tokenData.ProfileResolved = true
@@ -783,3 +791,6 @@ func (o *ClaudeAuth) UpdateTokenStorage(storage *ClaudeTokenStorage, tokenData *
 	}
 	storage.Expire = tokenData.Expire
 }
+
+// SetHTTPClient supplies a host-owned credential acquisition client.
+func (a *ClaudeAuth) SetHTTPClient(client *http.Client) { a.httpClient = client }

@@ -3,6 +3,7 @@ package auth
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -60,5 +61,68 @@ func TestLegacyExtensionlessAuthPathConfinesAbsoluteIDs(t *testing.T) {
 	}
 	if got := LegacyExtensionlessAuthPath(&Auth{ID: inside, Provider: "claude"}, saved, base, ""); got != inside {
 		t.Fatalf("absolute ID inside the base directory = %q, want %q", got, inside)
+	}
+}
+
+func TestAuthMetadataReadsAndSavesStayWithinRoot(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "auths")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(root, "outside.json")
+	inside := filepath.Join(dir, "inside.json")
+	for _, path := range []string{outside, inside} {
+		if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, err := ReadAuthFileInDir(inside, dir); err != nil || string(data) != "{}" {
+		t.Fatal("valid metadata read failed", err)
+	}
+	if err := ValidateAuthSavePath(filepath.Join(dir, "team", "new.json"), dir); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "linked.json")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skip(err)
+	}
+	for _, path := range []string{outside, link, dir} {
+		if _, err := ReadAuthFileInDir(path, dir); err == nil {
+			t.Errorf("read %q", path)
+		}
+		if err := ValidateAuthSavePath(path, dir); err == nil {
+			t.Errorf("accepted %q for save", path)
+		}
+	}
+}
+
+func TestAuthSavePathDistinguishesDotAndParentTraversal(t *testing.T) {
+	dir := t.TempDir()
+	sep := string(filepath.Separator)
+	if err := ValidateAuthSavePath(dir+sep+"."+sep+"inside.json", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateAuthSavePath(dir+sep+"alias"+sep+".."+sep+"inside.json", dir); err == nil {
+		t.Fatal("parent traversal could cross a symlink")
+	}
+}
+
+func TestRejectedAuthLinkOmitsCredentialName(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "private-identifier.json")
+	if err := os.Symlink(target, path); err != nil {
+		t.Skip(err)
+	}
+	hook := setupInfoTestLoggerHook(t)
+	if _, err := ReadAuthFileInDir(path, dir); err == nil {
+		t.Fatal("accepted external symlink")
+	}
+	if entry := hook.LastEntry(); entry == nil || strings.Contains(entry.Message, "private-identifier") {
+		t.Fatal("expected warning without a credential name")
 	}
 }

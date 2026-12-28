@@ -151,6 +151,30 @@ blocks, cookie redaction in logs, branding, HTTP-default Codex transport and dis
 update polling remain in place. Existing configuration keys are unchanged. No
 database maintenance is required.
 
+## P4 CPA 1.0.7 integration
+
+The next comparison bases are CLIProxyAPI **v8.1.39**
+(`3fd0027da3ff6dd85e2f8d9e5d07a7c0e0908789`) and CPA Manager Plus **v1.14.14**
+(`ef83c0815203a9d595dbf0537bab6361458ec832`). Manager stays on the stable
+1.x line. The P4 CPA product version is **1.0.7**.
+
+The proxy shares credential and model rules through its SDK, adds Claude 5.6
+support and improves refresh backoff and Codex WebSocket fallback. P4 keeps
+reset-first routing, subscription limits and extra-usage controls, HTTP by
+default for Codex, model filtering and log redaction. The config checker now
+accepts all three reset-first aliases.
+
+Keep Antigravity Unified OAuth credentials out of the source tree on future
+imports. P4 reads `ANTIGRAVITY_UNIFIED_CLIENT_ID` and
+`ANTIGRAVITY_UNIFIED_CLIENT_SECRET` at runtime and defaults to consumer PKCE
+for new logins unless both are set.
+
+Manager adds explicit management key replacement, request body limits, collector
+retries and pricing coverage diagnostics. P4 branding, model throughput and
+disabled release polling remain in place. Both services build with Go 1.26.12.
+Take the usual cold backup before deployment. No manual migration is required.
+The optional hourly usage repair is separate from startup.
+
 ## Independent releases
 
 P4 CPA no longer displays upstream release links, latest-version badges, or update

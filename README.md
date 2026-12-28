@@ -1,6 +1,6 @@
 # P4 CPA
 
-P4 CLI Proxy API, a private proxy and management stack at version **1.0.6**, with its own release line.
+P4 CLI Proxy API, a private proxy and management stack at version **1.0.7**, with its own release line.
 The proxy core handles model traffic; P4 CPA provides management and persistent usage history.
 Docker builds `p4-cpa/cpa:local` and `p4-cpa/manager:local`.
 See [upstream provenance](docs/upstream.md) for the imported baseline and attribution.
@@ -82,6 +82,10 @@ accounts without an observed reset share new sessions with the earliest-reset
 accounts until their reset is known; the selector does not probe accounts or invent
 reset dates.
 
+When an existing Claude session moves because another account resets sooner,
+P4 selects the target directly for both explicit and prefix-matched sessions.
+The optional session-binding advisor cannot override that move.
+
 Codex credentials use HTTP upstream transport by default. Set `websockets: true`
 on an auth file (or enable WebSockets for it in the manager) to opt in; the legacy
 `websocket` key is also honored. HTTP clients continue using HTTP, and the existing
@@ -102,6 +106,17 @@ routing:
 Use the manager's usage analytics to compare cache reads and writes after enabling
 affinity. Hosting, authentication, and backup procedures are in
 [Hosting and operations](docs/hosting.md).
+
+## Antigravity OAuth
+
+Antigravity uses consumer PKCE login by default. To enable Unified login, supply
+both `ANTIGRAVITY_UNIFIED_CLIENT_ID` and `ANTIGRAVITY_UNIFIED_CLIENT_SECRET`
+in the private Compose environment and recreate the proxy. Keep the same pair
+available for refresh. Set `"oauth_client": "unified"` on imported Unified
+credentials so the proxy can identify them even when the pair is missing.
+A `client_id` alone only identifies Unified credentials when it matches the
+configured ID. Without that match or a Unified marker, refresh uses the
+consumer client.
 
 ## Modify source and integrate upstream
 

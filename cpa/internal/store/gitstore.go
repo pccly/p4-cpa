@@ -76,7 +76,7 @@ func (s *GitTokenStore) SetBaseDir(dir string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	clean := strings.TrimSpace(dir)
+	clean := cliproxyauth.ExpandAuthDir(dir)
 	if clean == "" {
 		s.dirLock.Lock()
 		s.baseDir = ""
@@ -329,6 +329,9 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *cliproxyauth.Auth) (stri
 	if path == "" {
 		return "", fmt.Errorf("auth filestore: missing file path attribute for %s", auth.ID)
 	}
+	if errPath := cliproxyauth.ValidateAuthSavePath(path, s.baseDirSnapshot()); errPath != nil {
+		return "", errPath
+	}
 
 	// Runtime updates must not recreate a disabled credential whose source file
 	// was deliberately removed. Login and migration callers explicitly mark the
@@ -350,7 +353,7 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *cliproxyauth.Auth) (stri
 		return "", fmt.Errorf("auth filestore: create dir failed: %w", err)
 	}
 
-	if handled, errCodex := cliproxyauth.PersistCodexAuthFile(ctx, path, auth); handled {
+	if handled, errCodex := cliproxyauth.StageCodexAuthFile(ctx, path, auth); handled {
 		if errCodex != nil {
 			return "", errCodex
 		}
@@ -422,6 +425,7 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *cliproxyauth.Auth) (stri
 	if errCommit := s.commitAndPushContextLocked(ctx, fmt.Sprintf("Update auth %s", strings.TrimSpace(messageID)), commitPaths...); errCommit != nil {
 		return "", errCommit
 	}
+	auth.CommitCodexRefresh()
 
 	return path, nil
 }
@@ -617,7 +621,7 @@ func (s *GitTokenStore) resolveDeletePath(id string) (string, error) {
 }
 
 func (s *GitTokenStore) readAuthFile(path, baseDir string) (*cliproxyauth.Auth, error) {
-	data, err := os.ReadFile(path)
+	data, err := cliproxyauth.ReadAuthFileInDir(path, baseDir)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}

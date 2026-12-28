@@ -311,6 +311,9 @@ func (s *Service) MergeSubmittedManagerConfig(base store.ManagerConfig, submitte
 
 	if strings.TrimSpace(submitted.CPAConnection.CPABaseURL) != "" {
 		next.CPAConnection.CPABaseURL = cpa.NormalizeBaseURL(submitted.CPAConnection.CPABaseURL)
+		if next.CPAConnection.CPABaseURL != cpa.NormalizeBaseURL(base.CPAConnection.CPABaseURL) {
+			next.CPAConnection.ManagementKey = ""
+		}
 	}
 	if strings.TrimSpace(submitted.CPAConnection.ManagementKey) != "" {
 		next.CPAConnection.ManagementKey = strings.TrimSpace(submitted.CPAConnection.ManagementKey)

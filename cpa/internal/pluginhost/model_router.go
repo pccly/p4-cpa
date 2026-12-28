@@ -1,10 +1,10 @@
 package pluginhost
 
 import (
-	"bytes"
 	"context"
 	"strings"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
 )
@@ -41,7 +41,7 @@ func (h *Host) RouteModelExcept(ctx context.Context, req pluginapi.ModelRouteReq
 		if router == nil || h.isPluginFused(record.id) || record.id == skipPluginID {
 			continue
 		}
-		nextReq := cloneModelRouteRequest(req)
+		nextReq := cloneModelRouteRequestFor(req, router)
 		nextReq.Plugin = clonePluginMetadata(record.meta)
 		nextReq.PluginID = record.id
 		resp, ok := h.callModelRouter(ctx, record.id, router, nextReq)
@@ -87,7 +87,7 @@ func (h *Host) callModelRouter(ctx context.Context, pluginID string, router plug
 	}()
 	resp, errRoute := router.RouteModel(ctx, req)
 	if errRoute != nil {
-		log.WithField("plugin_id", pluginID).WithError(errRoute).Warn("pluginhost: model router failed")
+		log.WithField("plugin_id", pluginID).WithField("error", logging.SafeErrorDiagnostic(errRoute)).Warn("pluginhost: model router failed")
 		return pluginapi.ModelRouteResponse{}, false
 	}
 	return resp, true
@@ -120,9 +120,12 @@ func normalizeModelRouteResponse(routerPluginID string, resp pluginapi.ModelRout
 }
 
 func cloneModelRouteRequest(req pluginapi.ModelRouteRequest) pluginapi.ModelRouteRequest {
+	return cloneModelRouteRequestFor(req, nil)
+}
+func cloneModelRouteRequestFor(req pluginapi.ModelRouteRequest, c any) pluginapi.ModelRouteRequest {
 	req.Headers = cloneHeader(req.Headers)
 	req.Query = cloneValues(req.Query)
-	req.Body = bytes.Clone(req.Body)
+	req.Body = adapterBody(req.Body, c)
 	req.Metadata = cloneInterceptorMetadata(req.Metadata)
 	req.AvailableProviders = cloneStringSlice(req.AvailableProviders)
 	return req

@@ -120,3 +120,32 @@ func TestFetchModelsAnonymous(t *testing.T) {
 		t.Errorf("expected models %v, got %v", expected, models)
 	}
 }
+
+func TestManagementRejectsAmbiguousTargetsAndRedirects(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/final" {
+			t.Error("followed redirect")
+			return
+		}
+		if r.URL.Path == "/prefix/v0/management/config" {
+			return
+		}
+		http.Redirect(w, r, "/final", http.StatusMovedPermanently)
+	}))
+	defer server.Close()
+	ctx := t.Context()
+	if err := ValidateManagementAPI(ctx, server.URL[7:]+"/prefix/v0/management/", "key"); err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{server.URL, "http://user@" + server.URL[7:] + "/prefix", server.URL + "/prefix?x", server.URL + "/prefix#x"} {
+		if ValidateManagementAPI(ctx, base, "key") == nil {
+			t.Error("accepted invalid destination")
+		}
+	}
+	if _, err := FetchManagementConfig(ctx, server.URL, "key"); err == nil {
+		t.Error("accepted redirected config")
+	}
+	if SetUsageStatisticsEnabled(ctx, server.URL, "key", true) == nil {
+		t.Error("accepted redirected update")
+	}
+}

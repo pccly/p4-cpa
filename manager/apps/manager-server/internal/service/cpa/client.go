@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,14 +25,66 @@ type ManagementConfig struct {
 	ProxyURL string `json:"proxyUrl,omitempty"`
 }
 
+func WithoutRedirects(client *http.Client) *http.Client {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	copyClient := *client
+	if _, wrapped := client.Transport.(noRedirectTransport); !wrapped {
+		copyClient.Transport = noRedirectTransport{base: client.Transport}
+	}
+	return &copyClient
+}
+
+type noRedirectTransport struct {
+	base http.RoundTripper
+}
+
+func (t noRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	res, err := base.RoundTrip(req)
+	if err == nil && res.StatusCode >= 300 && res.StatusCode < 400 {
+		if res.Body != nil {
+			_ = res.Body.Close()
+		}
+		return nil, errors.New("redirects are disabled, configure the final CPA base URL")
+	}
+	return res, err
+}
+
+var managementClient = &http.Client{Timeout: 30 * time.Second, Transport: noRedirectTransport{}}
+
+func ParseBaseURL(raw string) (*url.URL, error) {
+	base := NormalizeBaseURL(raw)
+	if base == "" {
+		return nil, errors.New("CPA base URL cannot be empty")
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" ||
+		parsed.User != nil || strings.ContainsAny(base, "?#") {
+		return nil, errors.New("invalid CPA base URL")
+	}
+	return parsed, nil
+}
+
+func newRequest(ctx context.Context, method, baseURL, path string, body io.Reader) (*http.Request, error) {
+	base, err := ParseBaseURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	return http.NewRequestWithContext(ctx, method, base.JoinPath(path).String(), body)
+}
+
 func ValidateManagementAPI(ctx context.Context, baseURL string, key string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, NormalizeBaseURL(baseURL)+"/v0/management/config", nil)
+	req, err := newRequest(ctx, http.MethodGet, baseURL, "/v0/management/config", nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	client := &http.Client{Timeout: 30 * time.Second}
-	res, err := client.Do(req)
+	res, err := managementClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -50,13 +104,12 @@ func FetchUsageConfig(ctx context.Context, baseURL string, key string) (UsageCon
 }
 
 func FetchManagementConfig(ctx context.Context, baseURL string, key string) (ManagementConfig, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, NormalizeBaseURL(baseURL)+"/v0/management/config", nil)
+	req, err := newRequest(ctx, http.MethodGet, baseURL, "/v0/management/config", nil)
 	if err != nil {
 		return ManagementConfig{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	client := &http.Client{Timeout: 30 * time.Second}
-	res, err := client.Do(req)
+	res, err := managementClient.Do(req)
 	if err != nil {
 		return ManagementConfig{}, err
 	}
@@ -90,10 +143,10 @@ func SetUsageStatisticsEnabled(ctx context.Context, baseURL string, key string, 
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(
+	req, err := newRequest(
 		ctx,
 		http.MethodPut,
-		NormalizeBaseURL(baseURL)+"/v0/management/usage-statistics-enabled",
+		baseURL, "/v0/management/usage-statistics-enabled",
 		strings.NewReader(string(data)),
 	)
 	if err != nil {
@@ -101,8 +154,7 @@ func SetUsageStatisticsEnabled(ctx context.Context, baseURL string, key string, 
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 30 * time.Second}
-	res, err := client.Do(req)
+	res, err := managementClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -196,17 +248,12 @@ func readStringField(raw map[string]any, keys ...string) string {
 }
 
 func FetchAPIKeys(ctx context.Context, baseURL string, managementKey string) ([]string, error) {
-	normalizedURL := NormalizeBaseURL(baseURL)
-	if normalizedURL == "" {
-		return nil, errors.New("CPA base URL cannot be empty")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, normalizedURL+"/v0/management/api-keys", nil)
+	req, err := newRequest(ctx, http.MethodGet, baseURL, "/v0/management/api-keys", nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(managementKey))
-	client := &http.Client{Timeout: 30 * time.Second}
-	res, err := client.Do(req)
+	res, err := managementClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -239,11 +286,7 @@ func FetchAPIKeys(ctx context.Context, baseURL string, managementKey string) ([]
 }
 
 func FetchModels(ctx context.Context, baseURL string, apiKey string) ([]string, error) {
-	normalizedURL := NormalizeBaseURL(baseURL)
-	if normalizedURL == "" {
-		return nil, errors.New("CPA base URL cannot be empty")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, normalizedURL+"/v1/models", nil)
+	req, err := newRequest(ctx, http.MethodGet, baseURL, "/v1/models", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -251,8 +294,7 @@ func FetchModels(ctx context.Context, baseURL string, apiKey string) ([]string, 
 	if trimmedKey != "" {
 		req.Header.Set("Authorization", "Bearer "+trimmedKey)
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
-	res, err := client.Do(req)
+	res, err := managementClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

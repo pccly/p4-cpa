@@ -581,3 +581,12 @@ func TestSummarizeErrorBodyRedactsInlineSecrets(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthInfoOmitsCredentialValues(t *testing.T) {
+	for _, kind := range []string{"api_key", "oauth", "custom"} {
+		got := formatAuthInfo(UpstreamRequestLog{AuthType: kind, AuthValue: "ab"})
+		if got != "type="+kind {
+			t.Fatalf("unexpected auth log for %s", kind)
+		}
+	}
+}

@@ -22,6 +22,10 @@ jobs:
         working-directory: manager
       - run: npm run build
         working-directory: manager
+      - run: npm run check:web-icons
+        working-directory: manager
+      - run: npx --no-install vitest run tests/repoSourceIntegrity.test.mjs -t icon
+        working-directory: manager
       - run: npm --workspace apps/web run test -- src/components/common/PageTransition.test.tsx src/features/config/ConfigPage.test.ts src/features/config/ConfigPage.persistence.test.tsx src/features/config/model/configChanges.test.ts src/hooks/useVisualConfig.test.ts src/features/demo/demoApi.config.test.ts
         working-directory: manager
       - run: python3 -m unittest discover -s scripts -p 'test_*.py'
@@ -40,6 +44,8 @@ jobs:
         working-directory: cpa
       - run: go build ./cmd/server
         working-directory: cpa
+      - run: cargo test --locked
+        working-directory: cpa/examples/plugin/host-callback/rust
   manager:
     runs-on: ubuntu-latest
     steps:

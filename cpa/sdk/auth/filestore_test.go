@@ -810,3 +810,117 @@ func TestFileTokenStoreLegacyExtensionlessMigrationAndExactDelete(t *testing.T) 
 		}
 	})
 }
+
+func TestFileStorePluginPrefixPatch(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "vendor.json"), []byte(`{"type":"vendor","prefix":"team/project"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	previous := currentPluginAuthParser()
+	t.Cleanup(func() { RegisterPluginAuthParser(previous) })
+	RegisterPluginAuthParser(fileStoreMultiAuthParserFunc(func(_ context.Context, req pluginapi.AuthParseRequest) ([]*cliproxyauth.Auth, bool, error) {
+		return []*cliproxyauth.Auth{{ID: req.FileName, Provider: req.Provider, Metadata: map[string]any{"type": req.Provider}}}, true, nil
+	}))
+	store := NewFileTokenStore()
+	store.SetBaseDir(dir)
+	records, err := store.List(t.Context())
+	if err != nil || len(records) != 1 || records[0].Prefix != "team/project" {
+		t.Fatalf("plugin load failed: %v", err)
+	}
+	credentialPatchForTest(t, `{"prefix":"other/project"}`).Apply(records[0])
+	if got := records[0].Prefix; got != "other/project" {
+		t.Errorf("patched prefix=%q, want other/project", got)
+	}
+}
+
+func TestCodexSaveConfinesExplicitAndRelativePaths(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "auths")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFileTokenStore()
+	store.SetBaseDir(dir)
+	for _, record := range []*cliproxyauth.Auth{
+		{ID: "demo", Attributes: map[string]string{"path": filepath.Join(root, "outside.json")}},
+		{ID: "demo", FileName: "../escape.json"},
+	} {
+		record.Provider = "codex"
+		record.Metadata = map[string]any{"type": "codex"}
+		if _, err := store.Save(context.Background(), record); err == nil {
+			t.Error("saved credential outside auth directory")
+		}
+	}
+}
+
+func TestFileStoreHomeAndSymlinkBoundaries(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := filepath.Join(home, "tokens")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFileTokenStore()
+	store.SetBaseDir("~/tokens")
+	if store.baseDirSnapshot() != dir {
+		t.Error("home directory was not expanded")
+	}
+	store.SetBaseDir(dir)
+	for _, target := range []string{filepath.Join(home, "external"), filepath.Join(dir, "internal")} {
+		if err := os.WriteFile(target, []byte(`{"type":"claude","access_token":"first"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, filepath.Base(target)+".json")); err != nil {
+			t.Skip(err)
+		}
+	}
+	auths, err := store.List(t.Context())
+	if err != nil || len(auths) != 1 || auths[0].ID != "internal.json" {
+		t.Fatalf("listed %d credentials, expected internal only: %v", len(auths), err)
+	}
+	auths[0].Metadata["access_token"] = "rotated"
+	if _, err := store.Save(t.Context(), auths[0]); err != nil {
+		t.Fatal(err)
+	}
+	data, err := cliproxyauth.ReadAuthFileInDir(filepath.Join(dir, "internal.json"), dir)
+	var saved map[string]any
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved["access_token"] != "rotated" {
+		t.Fatal("rotation not persisted")
+	}
+}
+
+func TestFileStoreRotatesUnderRelativeParentDirectory(t *testing.T) {
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(work)
+	dir := filepath.Join("..", "auths")
+	store := NewFileTokenStore()
+	store.SetBaseDir(dir)
+	record := &cliproxyauth.Auth{ID: "a.json", Provider: "claude", Metadata: map[string]any{"type": "claude", "access_token": "first"}}
+	if _, err := store.Save(t.Context(), record); err != nil {
+		t.Fatal(err)
+	}
+	records, err := store.List(t.Context())
+	if err != nil || len(records) != 1 {
+		t.Fatalf("listed %d records, want 1: %v", len(records), err)
+	}
+	records[0].Metadata["access_token"] = "rotated"
+	if _, err := store.Save(t.Context(), records[0]); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "auths", "a.json"))
+	var saved map[string]any
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved["access_token"] != "rotated" {
+		t.Fatal("rotated credential was not saved in the configured directory")
+	}
+	sep := string(filepath.Separator)
+	for _, suffix := range []string{"../outside.json", "alias/../a.json"} {
+		if err := cliproxyauth.ValidateAuthSavePath(dir+sep+filepath.FromSlash(suffix), dir); err == nil {
+			t.Errorf("accepted traversal below base directory: %s", suffix)
+		}
+	}
+}

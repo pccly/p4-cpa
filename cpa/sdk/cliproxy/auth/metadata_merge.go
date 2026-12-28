@@ -14,8 +14,8 @@ import (
 func IsAuthTokenPayloadKey(key string) bool {
 	switch strings.ToLower(strings.TrimSpace(key)) {
 	case "access_token", "refresh_token", "id_token", "session_id",
-		"expired", "last_refresh", "expires_in", "timestamp",
-		"token_type", "user_code", "verification_uri", "verification_uri_complete":
+		"expired", "last_refresh", "expires_in", "timestamp", "refresh_expires_at",
+		"token_type", "user_code", "verification_uri", "verification_uri_complete", "dpop":
 		return true
 	default:
 		return false
@@ -42,15 +42,24 @@ func MergeExistingAuthMetadata(target *Auth, existingMap map[string]any) {
 		if IsAuthTokenPayloadKey(k) {
 			continue
 		}
+		if strings.EqualFold(strings.TrimSpace(k), AttributeAuthKind) && target.AuthKind() != AuthKindAPIKey {
+			continue
+		}
 		if strings.EqualFold(strings.TrimSpace(target.Provider), "antigravity") {
 			switch strings.ToLower(strings.TrimSpace(k)) {
-			case "scope", "aicode_scope_granted":
+			case "scope", "aicode_scope_granted", "oauth_client", "unified", "client_id", "account_track":
 				// These describe the current OAuth grant, not operator policy.
 				continue
 			case "antigravity_capability_hints":
-				if granted, known := target.Metadata["aicode_scope_granted"].(bool); known && !granted {
+				if AntigravityAICodeScope(target.Metadata) == AICodeScopeDenied {
 					continue
 				}
+			}
+		}
+		if strings.EqualFold(strings.TrimSpace(target.Provider), "google-ultra") {
+			switch strings.ToLower(strings.TrimSpace(k)) {
+			case "scope":
+				continue
 			}
 		}
 		if strings.EqualFold(strings.TrimSpace(target.Provider), "meta") {
@@ -238,7 +247,9 @@ func MergeRefreshedAuth(base, current, updated *Auth) *Auth {
 			changedByUser := !reflect.DeepEqual(baseState, currentState)
 
 			if changedByExecutor && !changedByUser {
-				merged.ModelStates[model] = updState.Clone()
+				cloned := updState.Clone()
+				preserveModelStateRecoveryWatermarks(cloned, currentState)
+				merged.ModelStates[model] = cloned
 			}
 		}
 		if baseModels != nil {

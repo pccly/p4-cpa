@@ -170,3 +170,17 @@ func TestLegacyConnectionResolutionValidatesRequestedInput(t *testing.T) {
 		t.Fatal("conflicting partial key was accepted")
 	}
 }
+
+func TestMergeConfigDoesNotForwardKeyToChangedUpstream(t *testing.T) {
+	base := store.ManagerConfig{CodexInspection: store.DefaultCodexInspectionConfig(), CPAConnection: store.ManagerCPAConnectionConfig{CPABaseURL: "http://proxy:8317", ManagementKey: "stored"}}
+	for _, tc := range []struct{ url, key, want string }{
+		{"http://proxy:8317/", "", "stored"},
+		{"http://other:8317", "", ""},
+		{"http://other:8317", "replacement", "replacement"},
+	} {
+		submitted := store.ManagerConfig{CPAConnection: store.ManagerCPAConnectionConfig{CPABaseURL: tc.url, ManagementKey: tc.key}}
+		if got := (&Service{}).MergeSubmittedManagerConfig(base, submitted); got.CPAConnection.ManagementKey != tc.want {
+			t.Error("wrong key selection for", tc.url)
+		}
+	}
+}

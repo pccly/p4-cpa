@@ -1280,3 +1280,19 @@ func TestFileSynthesizerRecordsIncompleteFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestFileSynthesizerConfinesSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	for _, target := range []string{filepath.Join(t.TempDir(), "external"), filepath.Join(dir, "internal")} {
+		if err := os.WriteFile(target, []byte(`{"type":"claude","email":"test@example.com"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, filepath.Base(target)+".json")); err != nil {
+			t.Skip(err)
+		}
+	}
+	auths, err := NewFileSynthesizer().Synthesize(&SynthesisContext{Config: &config.Config{}, AuthDir: dir})
+	if err != nil || len(auths) != 1 || auths[0].ID != "internal.json" {
+		t.Fatalf("loaded %d credentials, expected internal only: %v", len(auths), err)
+	}
+}

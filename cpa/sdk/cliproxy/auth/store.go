@@ -10,6 +10,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	log "github.com/sirupsen/logrus"
 )
 
 // Store abstracts persistence of Auth state across restarts.
@@ -21,6 +23,8 @@ type Store interface {
 	// CredentialVersion or Generation. The manager merges these changes even on non-fatal save errors.
 	// Do not retain auth or mutate shared nested values in place: replace metadata
 	// values, pointers, Storage and Runtime instead. Auth.Clone shares these objects.
+	// Acknowledge a Codex rotation with CommitCodexRefresh only after the
+	// authoritative write succeeds and Metadata reflects the stored version.
 	// Save may call manager read APIs, but must not synchronously mutate the
 	// manager or call Load (the reload barrier remains held until publication).
 	Save(ctx context.Context, auth *Auth) (string, error)
@@ -108,14 +112,112 @@ func ResolveDeleteAuthPath(id, baseDir string, requireDir bool) (exactPath strin
 	return exactPath, fallbackJSONPath, nil
 }
 
-func pathWithinDir(path, dir string) bool {
+func relativeAuthPath(path, dir string) (string, error) {
 	absPath, errPath := filepath.Abs(path)
 	absDir, errDir := filepath.Abs(dir)
-	if errPath != nil || errDir != nil {
-		return false
+	if errPath != nil || errDir != nil || strings.TrimSpace(dir) == "" {
+		return "", fmt.Errorf("invalid auth path")
 	}
 	rel, errRel := filepath.Rel(absDir, absPath)
-	return errRel == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	if errRel != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("auth path escapes directory")
+	}
+	return rel, nil
+}
+
+func pathWithinDir(path, dir string) bool {
+	_, err := relativeAuthPath(path, dir)
+	return err == nil
+}
+
+func ExpandAuthDir(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if strings.HasPrefix(dir, "~") {
+		if expanded, err := util.ResolveAuthDir(dir); err == nil {
+			return expanded
+		}
+	}
+	return dir
+}
+
+func ResolveAuthFileTarget(root *os.Root, rel string) (string, error) {
+	info, err := root.Lstat(rel)
+	if os.IsNotExist(err) {
+		return rel, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if info.Mode().IsRegular() {
+		return rel, nil
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return "", fmt.Errorf("expected a regular credential file")
+	}
+	dir, err := filepath.EvalSymlinks(root.Name())
+	if err != nil {
+		return "", err
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(root.Name(), rel))
+	if err != nil {
+		return "", err
+	}
+	local, err := relativeAuthPath(target, dir)
+	if err != nil {
+		log.Warn("rejecting credential symlink outside auth directory")
+		return "", err
+	}
+	info, err = root.Stat(local)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("expected a regular credential file")
+	}
+	return local, nil
+}
+
+func ReadAuthFileInDir(path, dir string) ([]byte, error) {
+	rel, err := relativeAuthPath(path, dir)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	target, err := ResolveAuthFileTarget(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	return root.ReadFile(target)
+}
+
+func ValidateAuthSavePath(path, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	suffix := strings.TrimPrefix(filepath.ToSlash(path), filepath.ToSlash(filepath.Clean(dir))+"/")
+	for part := range strings.SplitSeq(suffix, "/") {
+		if part == ".." {
+			return fmt.Errorf("auth save path contains parent traversal")
+		}
+	}
+	rel, err := relativeAuthPath(path, dir)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	_, err = ResolveAuthFileTarget(root, rel)
+	return err
 }
 
 // AuthFileExistsNotDir reports whether path exists on disk and is not a directory.

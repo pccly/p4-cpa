@@ -157,7 +157,7 @@ describe('repo source integrity', () => {
 
   it('only uses embedded icon data of the expected type when the asset probe fails', async () => {
     const html = readFileSync(path.resolve(repoRoot, 'apps/web/index.html'), 'utf8');
-    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const script = html.match(/<script\s*>([\s\S]*?)<\/script\s*>/i)[1];
     for (const { id, href, dataUrlPrefix, webPath } of WEB_ICON_ASSETS) {
       const valid =
         dataUrlPrefix + readFileSync(path.resolve(repoRoot, webPath)).toString('base64');

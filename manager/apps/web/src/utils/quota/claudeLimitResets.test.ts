@@ -248,6 +248,7 @@ describe('fetchClaudeLimitResets', () => {
   });
 
   it('exposes the last known value without a request for loading and error states', async () => {
+    vi.useFakeTimers({ now: NOW });
     mocks.request.mockResolvedValueOnce(ok({ cedar_ember: { eligible: true, grants: [grant()] } }));
     expect(peekClaudeLimitResets('claude-1', 'account-a')).toBeNull();
     await fetchClaudeLimitResets('claude-1', undefined, 'account-a');

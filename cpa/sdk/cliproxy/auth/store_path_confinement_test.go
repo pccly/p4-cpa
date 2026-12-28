@@ -3,6 +3,7 @@ package auth
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -104,5 +105,24 @@ func TestAuthSavePathDistinguishesDotAndParentTraversal(t *testing.T) {
 	}
 	if err := ValidateAuthSavePath(dir+sep+"alias"+sep+".."+sep+"inside.json", dir); err == nil {
 		t.Fatal("parent traversal could cross a symlink")
+	}
+}
+
+func TestRejectedAuthLinkOmitsCredentialName(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "private-identifier.json")
+	if err := os.Symlink(target, path); err != nil {
+		t.Skip(err)
+	}
+	hook := setupInfoTestLoggerHook(t)
+	if _, err := ReadAuthFileInDir(path, dir); err == nil {
+		t.Fatal("accepted external symlink")
+	}
+	if entry := hook.LastEntry(); entry == nil || strings.Contains(entry.Message, "private-identifier") {
+		t.Fatal("expected warning without a credential name")
 	}
 }

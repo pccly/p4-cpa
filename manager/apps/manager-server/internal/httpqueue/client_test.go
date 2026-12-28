@@ -241,3 +241,18 @@ func TestQueueNormalizesManagementSuffix(t *testing.T) {
 		t.Fatalf("endpoint = %q, %v", got, err)
 	}
 }
+
+func TestQueueRedirectDoesNotDiscloseLocation(t *testing.T) {
+	for _, location := range []string{"https://sso.example/login?state=private-value", "https://%zz/private-value"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", location)
+			w.WriteHeader(http.StatusFound)
+			_, _ = w.Write([]byte(location))
+		}))
+		_, err := New(server.URL, "key").Pop(t.Context(), 1)
+		server.Close()
+		if err == nil || strings.Contains(err.Error(), "private-value") || !strings.Contains(err.Error(), "final CPA base URL") || errors.Is(err, ErrUnsupported) {
+			t.Error("redirect should give safe configuration guidance without fallback")
+		}
+	}
+}

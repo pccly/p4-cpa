@@ -140,7 +140,7 @@ func ExpandAuthDir(dir string) string {
 	return dir
 }
 
-func authFileTarget(root *os.Root, rel string) (string, error) {
+func ResolveAuthFileTarget(root *os.Root, rel string) (string, error) {
 	info, err := root.Lstat(rel)
 	if os.IsNotExist(err) {
 		return rel, nil
@@ -148,8 +148,11 @@ func authFileTarget(root *os.Root, rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if info.Mode()&os.ModeSymlink == 0 {
+	if info.Mode().IsRegular() {
 		return rel, nil
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return "", fmt.Errorf("expected a regular credential file")
 	}
 	dir, err := filepath.EvalSymlinks(root.Name())
 	if err != nil {
@@ -161,9 +164,17 @@ func authFileTarget(root *os.Root, rel string) (string, error) {
 	}
 	local, err := relativeAuthPath(target, dir)
 	if err != nil {
-		log.Warnf("rejecting credential symlink outside auth directory: %s", filepath.Base(rel))
+		log.Warn("rejecting credential symlink outside auth directory")
+		return "", err
 	}
-	return local, err
+	info, err = root.Stat(local)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("expected a regular credential file")
+	}
+	return local, nil
 }
 
 func ReadAuthFileInDir(path, dir string) ([]byte, error) {
@@ -176,7 +187,7 @@ func ReadAuthFileInDir(path, dir string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	target, err := authFileTarget(root, rel)
+	target, err := ResolveAuthFileTarget(root, rel)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +216,7 @@ func ValidateAuthSavePath(path, dir string) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	_, err = authFileTarget(root, rel)
+	_, err = ResolveAuthFileTarget(root, rel)
 	return err
 }
 

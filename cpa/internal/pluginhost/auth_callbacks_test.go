@@ -1192,3 +1192,63 @@ func TestHostFilesStayInsideConfiguredDirectory(t *testing.T) {
 		t.Error("external file changed")
 	}
 }
+
+func TestPluginAuthLinksInsideDirectory(t *testing.T) {
+	for _, absolute := range []bool{false, true} {
+		t.Run(fmt.Sprintf("absolute=%t", absolute), func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "credential")
+			if err := os.WriteFile(target, []byte(`{"type":"demo","email":"initial@example.com"}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(dir, "linked.json")
+			dest := target
+			if !absolute {
+				dest = filepath.Base(target)
+			}
+			if err := os.Symlink(dest, link); err != nil {
+				t.Skip(err)
+			}
+			h := New()
+			h.runtimeConfig = &config.Config{AuthDir: dir}
+			entries, err := h.listAuthFilesFromDisk()
+			if err != nil || len(entries) != 1 || entries[0].Name != "linked.json" || entries[0].Email != "initial@example.com" {
+				t.Errorf("expected linked credential in disk list, got %d entries: %v", len(entries), err)
+			}
+			payload := []byte(`{"type":"demo","access_token":"rotated"}`)
+			if path, err := h.saveAuthFile(t.Context(), "linked.json", payload); err != nil || path != link {
+				t.Fatalf("save returned %q, %v", path, err)
+			}
+			if data, err := os.ReadFile(target); err != nil || string(data) != string(payload) {
+				t.Error("rotation did not reach target")
+			}
+			if got, err := os.Readlink(link); err != nil || got != dest {
+				t.Error("link was replaced")
+			}
+		})
+	}
+}
+
+func TestHostAuthGetRejectsExternalLinkForRegisteredPath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "account.json")
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	if err := os.WriteFile(outside, []byte(`{"type":"demo"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := New()
+	h.runtimeConfig = &config.Config{AuthDir: dir}
+	manager := coreauth.NewManager(nil, nil, nil)
+	h.SetAuthManager(manager)
+	auth := &coreauth.Auth{ID: "account.json", Provider: "demo", Attributes: map[string]string{"path": path}}
+	auth.EnsureIndex()
+	if _, err := manager.Register(t.Context(), auth); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Skip(err)
+	}
+	if _, data, err := h.authPhysicalJSONByIndex(auth.Index); err == nil || len(data) > 0 {
+		t.Error("read an external credential through the registered path")
+	}
+}

@@ -336,7 +336,7 @@ func NewWithOptions(st *store.Store, managerConfigService *managerconfig.Service
 	return &Service{
 		store:                          st,
 		managerConfigService:           managerConfigService,
-		client:                         client,
+		client:                         cpa.WithoutRedirects(client),
 		authFileMutations:              authFileMutations,
 		quotaSnapshots:                 quotasnapshotsvc.New(st),
 		ownerID:                        ownerID,

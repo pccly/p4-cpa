@@ -281,11 +281,15 @@ func (h *Host) listAuthFilesFromDisk() ([]pluginapi.HostAuthFileEntry, error) {
 	}
 	files := make([]pluginapi.HostAuthFileEntry, 0)
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
+		if entry.IsDir() {
 			continue
 		}
 		name := entry.Name()
 		if !strings.HasSuffix(strings.ToLower(name), ".json") {
+			continue
+		}
+		target, errTarget := coreauth.ResolveAuthFileTarget(root, name)
+		if errTarget != nil {
 			continue
 		}
 		full := filepath.Join(authDir, name)
@@ -294,11 +298,11 @@ func (h *Host) listAuthFilesFromDisk() ([]pluginapi.HostAuthFileEntry, error) {
 			Source: "file",
 			Path:   full,
 		}
-		if info, errInfo := entry.Info(); errInfo == nil {
+		if info, errInfo := root.Stat(target); errInfo == nil {
 			fileEntry.Size = info.Size()
 			fileEntry.ModTime = info.ModTime()
 		}
-		if data, errRead := root.ReadFile(name); errRead == nil {
+		if data, errRead := root.ReadFile(target); errRead == nil {
 			var metadata map[string]any
 			if errUnmarshal := json.Unmarshal(data, &metadata); errUnmarshal == nil {
 				if provider, ok := metadata["type"].(string); ok {
@@ -371,7 +375,11 @@ func (h *Host) authPhysicalJSONByIndex(authIndex string) (*coreauth.Auth, []byte
 	if path == "" {
 		return nil, nil, fmt.Errorf("auth file path not found for auth_index %s", authIndex)
 	}
-	data, errRead := os.ReadFile(path)
+	dir := h.resolvedAuthDir()
+	if dir == "" {
+		dir = filepath.Dir(path)
+	}
+	data, errRead := coreauth.ReadAuthFileInDir(path, dir)
 	if errRead != nil {
 		if os.IsNotExist(errRead) {
 			return nil, nil, fmt.Errorf("auth file not found for auth_index %s", authIndex)
@@ -427,7 +435,11 @@ func (h *Host) saveAuthFile(ctx context.Context, name string, data []byte) (stri
 		return "", fmt.Errorf("failed to open auth dir: %w", errOpen)
 	}
 	defer func() { _ = root.Close() }()
-	if errWrite := root.WriteFile(filepath.Base(dst), data, 0o600); errWrite != nil {
+	target, errTarget := coreauth.ResolveAuthFileTarget(root, filepath.Base(dst))
+	if errTarget != nil {
+		return "", fmt.Errorf("failed to resolve auth file: %w", errTarget)
+	}
+	if errWrite := root.WriteFile(target, data, 0o600); errWrite != nil {
 		return "", fmt.Errorf("failed to write auth file: %w", errWrite)
 	}
 	if errUpsert := h.upsertAuthRecordsForPath(ctx, dst, auths); errUpsert != nil {
@@ -887,7 +899,7 @@ func (h *Host) resolvedAuthDir() string {
 	if authDir == "" {
 		return ""
 	}
-	authDir = filepath.Clean(authDir)
+	authDir = filepath.Clean(coreauth.ExpandAuthDir(authDir))
 	if !filepath.IsAbs(authDir) {
 		if abs, errAbs := filepath.Abs(authDir); errAbs == nil {
 			authDir = abs

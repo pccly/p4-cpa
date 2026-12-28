@@ -104,15 +104,12 @@ type Identity struct {
 }
 
 func New(client *http.Client, timeout ...time.Duration) *Client {
-	if client == nil {
-		client = http.DefaultClient
-	}
 	d := DefaultTimeout
 	if len(timeout) > 0 && timeout[0] > 0 {
 		d = timeout[0]
 	}
 	return &Client{
-		httpClient:       client,
+		httpClient:       cpa.WithoutRedirects(client),
 		timeout:          d,
 		maxResponseBytes: defaultMaxAuthFilesResponseSize,
 	}

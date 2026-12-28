@@ -110,13 +110,7 @@ func (c *Client) Pop(ctx context.Context, count int) ([]string, error) {
 		req.Header.Set("Authorization", "Bearer "+c.ManagementKey)
 	}
 
-	client := c.HTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-	consumer := *client
-	consumer.CheckRedirect = cpa.RejectRedirect
-	res, err := consumer.Do(req)
+	res, err := cpa.WithoutRedirects(c.HTTPClient).Do(req)
 	if err != nil {
 		if sentOnWire.Load() {
 			return nil, fmt.Errorf("%w: %w", ErrUncertainPop, err)

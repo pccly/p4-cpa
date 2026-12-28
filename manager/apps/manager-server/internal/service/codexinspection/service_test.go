@@ -6934,3 +6934,21 @@ func newCodexInspectionTestService(t *testing.T, db *store.Store) *Service {
 	managerCfg := managerconfigsvc.New(cfg, db, collectorService)
 	return New(db, managerCfg, &http.Client{})
 }
+
+func TestInspectionDoesNotReplayOnRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/other" {
+			t.Error("replayed inspection action")
+			return
+		}
+		http.Redirect(w, r, "/other?state=private-value", http.StatusPermanentRedirect)
+	}))
+	defer server.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPatch, server.URL, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err, _ := New(nil, nil, server.Client()).doCPAAction(req, "key"); err == nil || strings.Contains(err.Error(), "private-value") {
+		t.Error("expected safe redirect rejection")
+	}
+}

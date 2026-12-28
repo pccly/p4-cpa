@@ -1524,3 +1524,17 @@ func TestClientFetchAndFindAcceptSingleAuthFileObject(t *testing.T) {
 		t.Fatalf("file=%#v ok=%t", file, ok)
 	}
 }
+
+func TestDeleteDoesNotReplayOnRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/other" {
+			t.Error("replayed deletion")
+			return
+		}
+		http.Redirect(w, r, "/other?state=private-value", http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+	if err := New(server.Client()).Delete(t.Context(), server.URL, "key", "test.json"); err == nil || strings.Contains(err.Error(), "private-value") {
+		t.Error("expected safe redirect rejection")
+	}
+}

@@ -25,11 +25,37 @@ type ManagementConfig struct {
 	ProxyURL string `json:"proxyUrl,omitempty"`
 }
 
-func RejectRedirect(*http.Request, []*http.Request) error {
-	return http.ErrUseLastResponse
+func WithoutRedirects(client *http.Client) *http.Client {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	copyClient := *client
+	if _, wrapped := client.Transport.(noRedirectTransport); !wrapped {
+		copyClient.Transport = noRedirectTransport{base: client.Transport}
+	}
+	return &copyClient
 }
 
-var managementClient = &http.Client{Timeout: 30 * time.Second, CheckRedirect: RejectRedirect}
+type noRedirectTransport struct {
+	base http.RoundTripper
+}
+
+func (t noRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	res, err := base.RoundTrip(req)
+	if err == nil && res.StatusCode >= 300 && res.StatusCode < 400 {
+		if res.Body != nil {
+			_ = res.Body.Close()
+		}
+		return nil, errors.New("redirects are disabled, configure the final CPA base URL")
+	}
+	return res, err
+}
+
+var managementClient = &http.Client{Timeout: 30 * time.Second, Transport: noRedirectTransport{}}
 
 func ParseBaseURL(raw string) (*url.URL, error) {
 	base := NormalizeBaseURL(raw)
@@ -65,9 +91,6 @@ func ValidateManagementAPI(ctx context.Context, baseURL string, key string) erro
 	defer res.Body.Close()
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return nil
-	}
-	if res.StatusCode >= 300 && res.StatusCode < 400 {
-		return errors.New("management API redirects are disabled, configure the final CPA base URL")
 	}
 	return errors.New("management API validation failed: " + res.Status)
 }

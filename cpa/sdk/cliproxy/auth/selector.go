@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"hash/fnv"
 	"maps"
@@ -3865,12 +3866,12 @@ func selectorLogEntry(ctx context.Context) *log.Entry {
 	return log.NewEntry(log.StandardLogger())
 }
 
-// truncateSessionID shortens session ID for logging (first 8 chars + "...")
 func truncateSessionID(id string) string {
-	if len(id) <= 20 {
-		return id
+	if id == "" {
+		return ""
 	}
-	return id[:8] + "..."
+	digest := sha256.Sum256([]byte(id))
+	return fmt.Sprintf("%x", digest[:8])
 }
 
 // Stop releases resources held by the selector.

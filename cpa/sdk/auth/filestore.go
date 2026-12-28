@@ -69,7 +69,7 @@ func NewFileTokenStore() *FileTokenStore {
 // SetBaseDir updates the default directory used for auth JSON persistence when no explicit path is provided.
 func (s *FileTokenStore) SetBaseDir(dir string) {
 	s.dirLock.Lock()
-	s.baseDir = strings.TrimSpace(dir)
+	s.baseDir = cliproxyauth.ExpandAuthDir(dir)
 	s.dirLock.Unlock()
 }
 
@@ -293,7 +293,7 @@ func (s *FileTokenStore) resolveDeletePath(id string) (string, error) {
 }
 
 func (s *FileTokenStore) readAuthFiles(path, baseDir string) ([]*cliproxyauth.Auth, error) {
-	data, err := os.ReadFile(path)
+	data, err := cliproxyauth.ReadAuthFileInDir(path, baseDir)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}

@@ -193,6 +193,10 @@ func (s *ObjectTokenStore) Save(ctx context.Context, auth *cliproxyauth.Auth) (s
 		return "", fmt.Errorf("object store: missing file path attribute for %s", auth.ID)
 	}
 
+	if errPath := cliproxyauth.ValidateAuthSavePath(path, s.authDir); errPath != nil {
+		return "", errPath
+	}
+
 	// Runtime updates must not recreate a disabled credential whose source file
 	// was deliberately removed. Login and migration callers explicitly mark the
 	// save when creating a missing disabled credential is intentional.
@@ -641,7 +645,7 @@ func (s *ObjectTokenStore) resolveDeletePath(id string) (string, error) {
 }
 
 func (s *ObjectTokenStore) readAuthFile(path, baseDir string) (*cliproxyauth.Auth, error) {
-	data, err := os.ReadFile(path)
+	data, err := cliproxyauth.ReadAuthFileInDir(path, baseDir)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}

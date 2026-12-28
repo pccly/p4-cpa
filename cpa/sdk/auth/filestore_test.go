@@ -852,3 +852,40 @@ func TestCodexSaveConfinesExplicitAndRelativePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestFileStoreHomeAndSymlinkBoundaries(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := filepath.Join(home, "tokens")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFileTokenStore()
+	store.SetBaseDir("~/tokens")
+	if store.baseDirSnapshot() != dir {
+		t.Error("home directory was not expanded")
+	}
+	store.SetBaseDir(dir)
+	for _, target := range []string{filepath.Join(home, "external"), filepath.Join(dir, "internal")} {
+		if err := os.WriteFile(target, []byte(`{"type":"claude","access_token":"first"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, filepath.Base(target)+".json")); err != nil {
+			t.Skip(err)
+		}
+	}
+	auths, err := store.List(t.Context())
+	if err != nil || len(auths) != 1 || auths[0].ID != "internal.json" {
+		t.Fatalf("listed %d credentials, expected internal only: %v", len(auths), err)
+	}
+	auths[0].Metadata["access_token"] = "rotated"
+	if _, err := store.Save(t.Context(), auths[0]); err != nil {
+		t.Fatal(err)
+	}
+	data, err := cliproxyauth.ReadAuthFileInDir(filepath.Join(dir, "internal.json"), dir)
+	var saved map[string]any
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved["access_token"] != "rotated" {
+		t.Fatal("rotation not persisted")
+	}
+}

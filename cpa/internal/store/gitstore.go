@@ -76,7 +76,7 @@ func (s *GitTokenStore) SetBaseDir(dir string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	clean := strings.TrimSpace(dir)
+	clean := cliproxyauth.ExpandAuthDir(dir)
 	if clean == "" {
 		s.dirLock.Lock()
 		s.baseDir = ""
@@ -621,7 +621,7 @@ func (s *GitTokenStore) resolveDeletePath(id string) (string, error) {
 }
 
 func (s *GitTokenStore) readAuthFile(path, baseDir string) (*cliproxyauth.Auth, error) {
-	data, err := os.ReadFile(path)
+	data, err := cliproxyauth.ReadAuthFileInDir(path, baseDir)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}

@@ -113,7 +113,7 @@ func (w *Watcher) reloadClients(rescanAuth bool, affectedOAuthProviders []string
 						continue
 					}
 					fullPath := filepath.Join(resolvedAuthDir, name)
-					data, errReadFile := os.ReadFile(fullPath)
+					data, errReadFile := coreauth.ReadAuthFileInDir(fullPath, resolvedAuthDir)
 					if errReadFile != nil {
 						if !errors.Is(errReadFile, fs.ErrNotExist) {
 							if incompleteRescanPaths == nil {
@@ -316,7 +316,7 @@ func (w *Watcher) addOrUpdateClientLocked(path string) {
 		return
 	}
 	w.observeAuthFile(path)
-	data, errRead := os.ReadFile(path)
+	data, errRead := coreauth.ReadAuthFileInDir(path, filepath.Dir(path))
 	if errRead != nil {
 		log.Errorf("failed to read auth file %s: %v", filepath.Base(path), errRead)
 		return
@@ -559,7 +559,7 @@ func (w *Watcher) loadFileClients(cfg *config.Config) int {
 		authFileCount++
 		log.Debugf("processing auth file %d: %s", authFileCount, name)
 		fullPath := filepath.Join(authDir, name)
-		if data, errReadFile := os.ReadFile(fullPath); errReadFile == nil && len(data) > 0 {
+		if data, errReadFile := coreauth.ReadAuthFileInDir(fullPath, authDir); errReadFile == nil && len(data) > 0 {
 			successfulAuthCount++
 		}
 	}

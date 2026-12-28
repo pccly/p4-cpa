@@ -2777,3 +2777,15 @@ func TestExtractMessageHashIDs_V1InternalAndThoughtParts(t *testing.T) {
 		t.Fatalf("turn2 did not stick to turn1 credential: got %q, want %q", picked2.ID, picked1.ID)
 	}
 }
+
+func TestSessionLogIDRedactsShortAndLongValues(t *testing.T) {
+	if truncateSessionID("") != "" {
+		t.Fatal("empty ID should stay empty")
+	}
+	for _, id := range []string{"private", "private-session-id-with-more-than-twenty-bytes"} {
+		got := truncateSessionID(id)
+		if strings.Contains(got, "private") || got == "" || got != truncateSessionID(id) {
+			t.Error("expected a stable opaque session identifier")
+		}
+	}
+}

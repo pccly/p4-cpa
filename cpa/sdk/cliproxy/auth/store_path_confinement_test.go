@@ -95,3 +95,14 @@ func TestAuthMetadataReadsAndSavesStayWithinRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthSavePathDistinguishesDotAndParentTraversal(t *testing.T) {
+	dir := t.TempDir()
+	sep := string(filepath.Separator)
+	if err := ValidateAuthSavePath(dir+sep+"."+sep+"inside.json", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateAuthSavePath(dir+sep+"alias"+sep+".."+sep+"inside.json", dir); err == nil {
+		t.Fatal("parent traversal could cross a symlink")
+	}
+}

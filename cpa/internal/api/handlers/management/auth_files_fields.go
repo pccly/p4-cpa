@@ -445,6 +445,7 @@ func (h *Handler) mergeExistingAuthFileMetadata(record *coreauth.Auth) {
 	var existingMap map[string]any
 
 	if cfg := h.configSnapshot(); cfg != nil && strings.TrimSpace(cfg.AuthDir) != "" {
+		authDir := coreauth.ExpandAuthDir(cfg.AuthDir)
 		fullPath := ""
 		if record.Attributes != nil {
 			fullPath = strings.TrimSpace(record.Attributes[coreauth.AttributePath])
@@ -455,17 +456,17 @@ func (h *Handler) mergeExistingAuthFileMetadata(record *coreauth.Auth) {
 				targetFile = coreauth.EnsureAuthJSONFileName(strings.TrimSpace(record.ID))
 			}
 			if targetFile != "" {
-				fullPath = filepath.Join(cfg.AuthDir, targetFile)
+				fullPath = filepath.Join(authDir, targetFile)
 			}
 		}
 		if fullPath != "" {
 			var canonicalMap map[string]any
-			if raw, errRead := coreauth.ReadAuthFileInDir(fullPath, cfg.AuthDir); errRead == nil && len(raw) > 0 {
+			if raw, errRead := coreauth.ReadAuthFileInDir(fullPath, authDir); errRead == nil && len(raw) > 0 {
 				_ = json.Unmarshal(raw, &canonicalMap)
 			}
 			var legacyMap map[string]any
-			if legacyPath := coreauth.LegacyExtensionlessAuthPath(record, fullPath, cfg.AuthDir, ""); legacyPath != "" {
-				if legacyRaw, errLegacyRead := coreauth.ReadAuthFileInDir(legacyPath, cfg.AuthDir); errLegacyRead == nil && len(legacyRaw) > 0 {
+			if legacyPath := coreauth.LegacyExtensionlessAuthPath(record, fullPath, authDir, ""); legacyPath != "" {
+				if legacyRaw, errLegacyRead := coreauth.ReadAuthFileInDir(legacyPath, authDir); errLegacyRead == nil && len(legacyRaw) > 0 {
 					_ = json.Unmarshal(legacyRaw, &legacyMap)
 				}
 			}

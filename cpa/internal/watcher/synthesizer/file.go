@@ -51,7 +51,7 @@ func (s *FileSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth, e
 			continue
 		}
 		full := filepath.Join(ctx.AuthDir, name)
-		data, errRead := os.ReadFile(full)
+		data, errRead := coreauth.ReadAuthFileInDir(full, ctx.AuthDir)
 		if errRead != nil {
 			if !errors.Is(errRead, fs.ErrNotExist) {
 				ctx.RecordIncompleteFile(full)

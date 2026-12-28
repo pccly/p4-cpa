@@ -403,3 +403,12 @@ func TestIsRemoteUpstreamAuth_Issue9108(t *testing.T) {
 		}
 	}
 }
+
+func TestRefreshDeferralReasonDoesNotExposeErrorText(t *testing.T) {
+	for _, reason := range []string{"unknown", "Modern Standby display off"} {
+		err := fmt.Errorf("%s: private-token: %w", reason, baseauth.ErrRefreshDeferred)
+		if got := safeRefreshDeferralReason(err); strings.Contains(got, "private-token") {
+			t.Fatal("exposed private error text")
+		}
+	}
+}

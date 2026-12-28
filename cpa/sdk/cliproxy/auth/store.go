@@ -10,6 +10,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	log "github.com/sirupsen/logrus"
 )
 
 // Store abstracts persistence of Auth state across restarts.
@@ -128,6 +130,42 @@ func pathWithinDir(path, dir string) bool {
 	return err == nil
 }
 
+func ExpandAuthDir(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if strings.HasPrefix(dir, "~") {
+		if expanded, err := util.ResolveAuthDir(dir); err == nil {
+			return expanded
+		}
+	}
+	return dir
+}
+
+func authFileTarget(root *os.Root, rel string) (string, error) {
+	info, err := root.Lstat(rel)
+	if os.IsNotExist(err) {
+		return rel, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return rel, nil
+	}
+	dir, err := filepath.EvalSymlinks(root.Name())
+	if err != nil {
+		return "", err
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(root.Name(), rel))
+	if err != nil {
+		return "", err
+	}
+	local, err := relativeAuthPath(target, dir)
+	if err != nil {
+		log.Warnf("rejecting credential symlink outside auth directory: %s", filepath.Base(rel))
+	}
+	return local, err
+}
+
 func ReadAuthFileInDir(path, dir string) ([]byte, error) {
 	rel, err := relativeAuthPath(path, dir)
 	if err != nil {
@@ -138,12 +176,21 @@ func ReadAuthFileInDir(path, dir string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	return root.ReadFile(rel)
+	target, err := authFileTarget(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	return root.ReadFile(target)
 }
 
 func ValidateAuthSavePath(path, dir string) error {
 	if dir == "" {
 		return nil
+	}
+	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+		if part == ".." {
+			return fmt.Errorf("auth save path contains parent traversal")
+		}
 	}
 	rel, err := relativeAuthPath(path, dir)
 	if err != nil {
@@ -157,10 +204,7 @@ func ValidateAuthSavePath(path, dir string) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	_, err = root.Stat(rel)
-	if os.IsNotExist(err) {
-		return nil
-	}
+	_, err = authFileTarget(root, rel)
 	return err
 }
 

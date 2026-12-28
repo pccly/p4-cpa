@@ -234,3 +234,10 @@ func TestPopRejectsRedirectsAndInvalidBaseURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueNormalizesManagementSuffix(t *testing.T) {
+	got, err := New("cpa:8317/prefix/v0/management/", "key").endpoint(5)
+	if err != nil || got != "http://cpa:8317/prefix/v0/management/usage-queue?count=5" {
+		t.Fatalf("endpoint = %q, %v", got, err)
+	}
+}

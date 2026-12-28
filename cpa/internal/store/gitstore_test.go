@@ -2303,3 +2303,14 @@ func assertRemoteBranchContents(t *testing.T, remoteDir, branch, wantContents st
 		t.Fatalf("remote branch %s contents = %q, want %q", branch, contents, wantContents)
 	}
 }
+
+func TestGitStoreExpandsHomeDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	var store GitTokenStore
+	store.SetBaseDir("~/tokens")
+	if store.AuthDir() != filepath.Join(home, "tokens") {
+		t.Fatal("home directory was not expanded")
+	}
+}

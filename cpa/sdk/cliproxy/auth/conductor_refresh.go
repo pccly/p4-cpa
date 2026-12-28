@@ -47,6 +47,22 @@ func normalizeDeferredRefreshLogReason(err error) string {
 	return msg
 }
 
+func safeRefreshDeferralReason(err error) string {
+	if err != nil {
+		message := err.Error()
+		for _, reason := range []string{
+			"Modern Standby display off", "Windows network settles after resume",
+			"system suspended", "automatic wake with display off",
+			"macOS power state unavailable", "unexpected pmset output", "missing Graphics/Network",
+		} {
+			if strings.Contains(message, reason) {
+				return reason
+			}
+		}
+	}
+	return internallogging.SafeErrorDiagnostic(err)
+}
+
 func (m *Manager) clearDeferredRefreshLog(id string) {
 	if m == nil || id == "" {
 		return
@@ -2422,12 +2438,12 @@ func (m *Manager) refreshAuthForRequestAtVersion(ctx context.Context, id, failed
 		if isRefreshDeferred {
 			if logDeferred {
 				if logDeferredExpired {
-					log.Warnf("refresh deferred for expired credential %s (%s): %s", auth.Provider, auth.ID, internallogging.SafeErrorDiagnostic(err))
+					log.Warnf("refresh deferred for expired credential %s (%s): %s", auth.Provider, auth.ID, safeRefreshDeferralReason(err))
 				} else {
-					log.Infof("refresh deferred for %s (%s): %s", auth.Provider, auth.ID, internallogging.SafeErrorDiagnostic(err))
+					log.Infof("refresh deferred for %s (%s): %s", auth.Provider, auth.ID, safeRefreshDeferralReason(err))
 				}
 			} else {
-				log.Debugf("refresh deferred for %s (%s): %s", auth.Provider, auth.ID, internallogging.SafeErrorDiagnostic(err))
+				log.Debugf("refresh deferred for %s (%s): %s", auth.Provider, auth.ID, safeRefreshDeferralReason(err))
 			}
 		} else {
 			log.Debugf("refresh canceled for %s, %s", auth.Provider, auth.ID)

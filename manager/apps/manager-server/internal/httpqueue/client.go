@@ -9,11 +9,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptrace"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/seakee/cpa-manager-plus/apps/manager-server/internal/service/cpa"
 )
 
 var ErrUnsupported = errors.New("http usage queue is unsupported")
@@ -114,7 +115,7 @@ func (c *Client) Pop(ctx context.Context, count int) ([]string, error) {
 		client = http.DefaultClient
 	}
 	consumer := *client
-	consumer.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	consumer.CheckRedirect = cpa.RejectRedirect
 	res, err := consumer.Do(req)
 	if err != nil {
 		if sentOnWire.Load() {
@@ -204,17 +205,9 @@ func (c *Client) Pop(ctx context.Context, count int) ([]string, error) {
 }
 
 func (c *Client) endpoint(count int) (string, error) {
-	base := strings.TrimSpace(c.BaseURL)
-	if base == "" {
-		return "", errors.New("upstream URL is empty")
-	}
-	if !strings.Contains(base, "://") {
-		base = "http://" + base
-	}
-	parsed, err := url.Parse(base)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" ||
-		parsed.User != nil || strings.ContainsAny(base, "?#") {
-		return "", errors.New("invalid usage queue URL")
+	parsed, err := cpa.ParseBaseURL(c.BaseURL)
+	if err != nil {
+		return "", err
 	}
 	parsed = parsed.JoinPath("v0/management/usage-queue")
 	query := parsed.Query()

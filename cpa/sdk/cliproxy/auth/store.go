@@ -187,7 +187,8 @@ func ValidateAuthSavePath(path, dir string) error {
 	if dir == "" {
 		return nil
 	}
-	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+	suffix := strings.TrimPrefix(filepath.ToSlash(path), filepath.ToSlash(filepath.Clean(dir))+"/")
+	for part := range strings.SplitSeq(suffix, "/") {
 		if part == ".." {
 			return fmt.Errorf("auth save path contains parent traversal")
 		}

@@ -43,6 +43,7 @@ import {
   resolveAccountExceptionProblemEvidence,
   resolveAccountRequestHealthEvidence,
   resolveAccountRequestQuotaEvidence,
+  resolveAccountRequestSuccessEvidence,
   type AccountAuthenticationProblemSource,
   type AccountRequestEvidenceInput,
   type AccountRequestCredentialEvidence,
@@ -744,7 +745,7 @@ const resolveLatestAvailableEvidence = (
       priority: 2,
     });
   }
-  if (requestEvidence?.kind === 'success') {
+  if (requestEvidence) {
     candidates.push({
       source: 'request',
       observedAtMs: normalizeAvailableEvidenceTimestamp(requestEvidence.request.timestamp_ms),
@@ -1121,7 +1122,7 @@ const resolveHealthStatus = (
   const availableEvidence = resolveLatestAvailableEvidence(
     row,
     hasKnownAvailableQuota(row, quotaWindows, antigravityAvailability),
-    requestEvidence
+    resolveAccountRequestSuccessEvidence(row, requestEvidenceInput)
   );
   if (availableEvidence?.source === 'quota') {
     return {

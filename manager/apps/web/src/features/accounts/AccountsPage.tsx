@@ -4238,18 +4238,20 @@ export function AccountsPage() {
       }
       const providerQuota = getActiveCodexQuota(file);
       const headerQuota = getFreshCodexHeaderQuota(file);
+      const credentialRefreshAtMs = readAuthFileCredentialRefreshAtMs(file) ?? 0;
       const cutoffs = getAccountCredentialEvidenceCutoffs({
         providerQuota,
         headerQuota,
         credentialRefreshAtMs: isHealthyAccountInspectionSummary(inspection)
           ? 0
-          : (readAuthFileCredentialRefreshAtMs(file) ?? 0),
+          : credentialRefreshAtMs,
       });
       const provider401AtMs =
         providerQuota?.status === 'error' && providerQuota.errorStatus === 401
-          ? getCodexQuotaEvidenceAtMs(providerQuota)
-          : null;
-      if (Math.max(cutoffs.authenticationAtMs, provider401AtMs ?? 0) >= inspection.createdAtMs) {
+          ? (getCodexQuotaEvidenceAtMs(providerQuota) ?? 0)
+          : 0;
+      const current401AtMs = provider401AtMs > credentialRefreshAtMs ? provider401AtMs : 0;
+      if (Math.max(cutoffs.authenticationAtMs, current401AtMs) >= inspection.createdAtMs) {
         fresh.delete(selectionKey);
       }
     });

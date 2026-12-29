@@ -793,6 +793,22 @@ export const isAccountRequestHealthEvidenceCurrent = (
   );
 };
 
+export const resolveAccountRequestSuccessEvidence = (
+  row: AccountRow,
+  input: AccountRequestEvidenceInput = {}
+): AccountRequestHealthEvidence | null => {
+  const evidence = resolveAccountRequestHealthEvidence({
+    recentRequests: orderAccountRequestEvidence(input).filter(
+      (request) =>
+        request.timestamp_ms > row.authenticationAtMs ||
+        classifyAccountRequestEvidence(request) !== 'credential_failure'
+    ),
+  });
+  return evidence?.kind === 'success' && isAccountRequestHealthEvidenceCurrent(row, evidence)
+    ? evidence
+    : null;
+};
+
 export const isAccountRequestCredentialEvidenceCurrent = (
   row: AccountRow,
   evidence: AccountRequestHealthEvidence | null

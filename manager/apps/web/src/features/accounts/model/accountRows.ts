@@ -43,6 +43,7 @@ import {
   isAccountRequestHealthEvidenceCurrent,
   resolveAccountAuthenticationProblemEvidence,
   resolveAccountRequestHealthEvidence,
+  resolveAccountRequestSuccessEvidence,
   type AccountRequestEvidenceBySelectionKey,
 } from './accountHealthEvidence';
 import {
@@ -653,15 +654,13 @@ const hasAccountQuotaRisk = (row: AccountRow, context: AccountMetricOperationalC
 const hasConfirmedAvailableEvidence = (
   row: AccountRow,
   context: AccountMetricOperationalContext
-): boolean => {
-  const requestEvidence = getRowRequestHealthEvidence(row, context.requestEvidenceBySelectionKey);
-  return (
-    (row.quota.status === 'ok' && hasCurrentAccountQuotaEvidence(row)) ||
-    isAccountInspectionHealthyEvidence(row) ||
-    (isAccountRequestHealthEvidenceCurrent(row, requestEvidence) &&
-      requestEvidence?.kind === 'success')
-  );
-};
+): boolean =>
+  (row.quota.status === 'ok' && hasCurrentAccountQuotaEvidence(row)) ||
+  isAccountInspectionHealthyEvidence(row) ||
+  resolveAccountRequestSuccessEvidence(
+    row,
+    getRowRequestEvidenceInput(row, context.requestEvidenceBySelectionKey)
+  ) !== null;
 
 const classifyAccountMetricStatus = (
   row: AccountRow,

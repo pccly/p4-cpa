@@ -3648,6 +3648,29 @@ describe('availability after an automatic token refresh', () => {
     );
   });
 
+  it.each([
+    [refreshedAtMs - 1_000, 'available', 1],
+    [refreshedAtMs + 1_000, 'reauth', 0],
+  ] as const)(
+    'resolves an earlier success behind an authentication failure at %s',
+    (failedAtMs, status, available) => {
+      const rows = buildAccountRows([file], emptyStores());
+      const requestEvidence = {
+        recentRequests: [
+          { timestamp_ms: failedAtMs, failed: true, fail_status_code: 401 },
+          { timestamp_ms: evidenceAtMs, failed: false },
+        ],
+      };
+
+      expect(buildAccountListItem(rows[0], { requestEvidence }).health.status).toBe(status);
+      expect(
+        buildAccountMetrics(rows, {
+          requestEvidenceBySelectionKey: new Map([[selectionKey, requestEvidence]]),
+        })
+      ).toMatchObject({ available, unconfirmed: 0 });
+    }
+  );
+
   it('trusts earlier quota once a refresh retires a later authentication failure', () => {
     const [row] = buildAccountRows([file], quotaStores());
 

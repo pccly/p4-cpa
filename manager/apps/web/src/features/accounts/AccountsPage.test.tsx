@@ -6384,15 +6384,30 @@ describe('AccountsPage replacement flows', () => {
   );
 
   it.each([
-    ['keeps a healthy inspection', { action: 'keep', statusCode: 200 }, true],
-    ['drops a failed inspection', { action: 'reauth', statusCode: 401 }, false],
-  ] as const)('%s that predates a token refresh', async (_name, result, available) => {
+    ['keeps a healthy inspection', { action: 'keep', statusCode: 200 }, null, true],
+    [
+      'keeps a healthy inspection behind a retired quota 401',
+      { action: 'keep', statusCode: 200 },
+      1_700_000_050_000,
+      true,
+    ],
+    ['drops a failed inspection', { action: 'reauth', statusCode: 401 }, null, false],
+  ] as const)('%s that predates a token refresh', async (_name, result, failedAtMs, available) => {
     const file = {
       ...makeCodexFile('codex-refreshed.json', 'auth-1', 'refreshed@example.com'),
       last_refresh: 1_700_000_100_000,
       modified: 1_700_000_100_000,
     } as AuthFileItem;
     mocks.files = [file];
+    if (failedAtMs !== null) {
+      mocks.quotaState.codexQuota = buildCredentialScopedQuotaRecord(file, {
+        status: 'error',
+        windows: [],
+        error: 'HTTP 401',
+        errorStatus: 401,
+        failedAtMs,
+      });
+    }
     const renderer = await renderAccountsPage();
     await act(async () => {
       findHostButtonByText(renderer, 'accounts.tab_health').props.onClick();

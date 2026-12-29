@@ -36,6 +36,7 @@ import {
   buildAccountSubscriptionPresentation,
   resolveAccountListSubscriptionQuota,
 } from './accountSubscriptionPresentation';
+import { buildAccountListItem } from './accountListPresentation';
 
 const CODEX_MAIN_SCOPE = { kind: 'family', key: 'codex_main', complete: true } as const;
 
@@ -3555,3 +3556,162 @@ describe('accountRows', () => {
   });
 });
 
+describe('availability after an automatic token refresh', () => {
+  const evidenceAtMs = 1_700_000_000_000;
+  const refreshedAtMs = evidenceAtMs + 3_600_000;
+  const file: AuthFileItem = {
+    name: 'claude-refreshed.json',
+    type: 'claude',
+    authIndex: 'claude-refreshed',
+    last_refresh: refreshedAtMs,
+  };
+  const selectionKey = getAuthFileSelectionKey(file);
+  const quotaStores = (): AccountQuotaStores => ({
+    ...emptyStores(),
+    claudeQuota: {
+      [file.name]: {
+        status: 'success',
+        windows: [
+          {
+            id: 'five-hour',
+            label: '5h',
+            usedPercent: 30,
+            resetLabel: '-',
+          },
+        ],
+        fetchedAtMs: evidenceAtMs,
+      },
+    },
+  });
+  const healthyInspection: AccountInspectionResult = {
+    id: 1,
+    runId: 1,
+    accountKey: 'claude-refreshed',
+    fileName: file.name,
+    displayAccount: 'claude-refreshed',
+    authIndex: String(file.authIndex),
+    provider: 'claude',
+    disabled: false,
+    action: 'keep',
+    actionReason: 'healthy',
+    actionStatus: 'success',
+    statusCode: 200,
+    isQuota: false,
+    createdAtMs: evidenceAtMs,
+    inspectionSource: 'server',
+  };
+  const success = { latestRequest: { timestamp_ms: evidenceAtMs, failed: false } };
+  const unauthorized = {
+    latestRequest: { timestamp_ms: evidenceAtMs, failed: true, fail_status_code: 401 },
+  };
+
+  it.each([
+    ['quota', quotaStores(), [], undefined],
+    ['inspection', emptyStores(), [healthyInspection], undefined],
+    ['request', emptyStores(), [], success],
+  ] as const)('keeps earlier healthy %s evidence', (_source, stores, inspections, request) => {
+    const rows = buildAccountRows([file], stores, [...inspections]);
+    const context = {
+      requestEvidenceBySelectionKey: new Map(request ? [[selectionKey, request]] : []),
+    };
+
+    expect(buildAccountListItem(rows[0], { requestEvidence: request }).health.status).toBe(
+      'available'
+    );
+    expect(buildAccountMetrics(rows, context)).toMatchObject({ available: 1, unconfirmed: 0 });
+  });
+
+  it('still requires new evidence after an explicit reauthentication', () => {
+    const boundaries = new Map([
+      [selectionKey, evidenceBoundary({ authenticationAtMs: evidenceAtMs + 1_000 })],
+    ]);
+    const [quotaRow] = buildAccountRows(
+      [file],
+      quotaStores(),
+      undefined,
+      undefined,
+      undefined,
+      boundaries
+    );
+    const [requestRow] = buildAccountRows(
+      [file],
+      emptyStores(),
+      undefined,
+      undefined,
+      undefined,
+      boundaries
+    );
+
+    expect(buildAccountListItem(quotaRow).health.status).toBe('raw');
+    expect(buildAccountListItem(requestRow, { requestEvidence: success }).health.status).toBe(
+      'raw'
+    );
+  });
+
+  it.each([
+    [refreshedAtMs - 1_000, 'available', 1],
+    [refreshedAtMs + 1_000, 'reauth', 0],
+  ] as const)(
+    'resolves an earlier success behind an authentication failure at %s',
+    (failedAtMs, status, available) => {
+      const rows = buildAccountRows([file], emptyStores());
+      const requestEvidence = {
+        recentRequests: [
+          { timestamp_ms: failedAtMs, failed: true, fail_status_code: 401 },
+          { timestamp_ms: evidenceAtMs, failed: false },
+        ],
+      };
+
+      expect(buildAccountListItem(rows[0], { requestEvidence }).health.status).toBe(status);
+      expect(
+        buildAccountMetrics(rows, {
+          requestEvidenceBySelectionKey: new Map([[selectionKey, requestEvidence]]),
+        })
+      ).toMatchObject({ available, unconfirmed: 0 });
+    }
+  );
+
+  it('trusts earlier quota once a refresh retires a later authentication failure', () => {
+    const [row] = buildAccountRows([file], quotaStores());
+
+    expect(
+      buildAccountListItem(row, {
+        requestEvidence: {
+          latestRequest: {
+            timestamp_ms: evidenceAtMs + 1_000,
+            failed: true,
+            fail_status_code: 401,
+          },
+        },
+      }).health.status
+    ).toBe('available');
+  });
+
+  it('retires an earlier authentication failure without claiming availability', () => {
+    const [row] = buildAccountRows([file], emptyStores());
+
+    expect(buildAccountListItem(row, { requestEvidence: unauthorized }).health.status).toBe('raw');
+  });
+
+  it('reports an authentication failure that follows the refresh', () => {
+    const [row] = buildAccountRows([file], quotaStores());
+
+    expect(
+      buildAccountListItem(row, {
+        requestEvidence: {
+          latestRequest: {
+            timestamp_ms: refreshedAtMs + 1_000,
+            failed: true,
+            fail_status_code: 401,
+          },
+        },
+      }).health.status
+    ).toBe('reauth');
+  });
+
+  it('stays undetermined when no evidence was ever collected', () => {
+    const [row] = buildAccountRows([file], emptyStores());
+
+    expect(buildAccountListItem(row).health.status).toBe('raw');
+  });
+});

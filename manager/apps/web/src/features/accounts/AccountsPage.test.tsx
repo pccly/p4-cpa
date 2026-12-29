@@ -6383,6 +6383,54 @@ describe('AccountsPage replacement flows', () => {
     }
   );
 
+  it.each([
+    ['keeps a healthy inspection', { action: 'keep', statusCode: 200 }, null, true],
+    [
+      'keeps a healthy inspection behind a retired quota 401',
+      { action: 'keep', statusCode: 200 },
+      1_700_000_050_000,
+      true,
+    ],
+    ['drops a failed inspection', { action: 'reauth', statusCode: 401 }, null, false],
+  ] as const)('%s that predates a token refresh', async (_name, result, failedAtMs, available) => {
+    const file = {
+      ...makeCodexFile('codex-refreshed.json', 'auth-1', 'refreshed@example.com'),
+      last_refresh: 1_700_000_100_000,
+      modified: 1_700_000_100_000,
+    } as AuthFileItem;
+    mocks.files = [file];
+    if (failedAtMs !== null) {
+      mocks.quotaState.codexQuota = buildCredentialScopedQuotaRecord(file, {
+        status: 'error',
+        windows: [],
+        error: 'HTTP 401',
+        errorStatus: 401,
+        failedAtMs,
+      });
+    }
+    const renderer = await renderAccountsPage();
+    await act(async () => {
+      findHostButtonByText(renderer, 'accounts.tab_health').props.onClick();
+    });
+    await act(async () => {
+      mocks.lastHealthWorkspaceProps?.onSnapshotChange(
+        makeInspectionSnapshot(
+          [file],
+          [{ ...result, usedPercent: undefined, isQuota: false }],
+          1_700_000_000_000
+        )
+      );
+    });
+    await act(async () => {
+      findHostButtonByText(renderer, 'accounts.tab_accounts').props.onClick();
+    });
+    await flushPromises();
+
+    const cardText = getAccountCardText(renderer, getAuthFileSelectionKey(file));
+    expect(cardText).toContain(available ? 'accounts.health_available' : 'accounts.health_raw');
+    expect(cardText).not.toContain('accounts.health_reauth');
+  });
+
   it('invalidates only the reauthorized shared credential and ignores its late quota response', async () => {
     const first = {
       ...makeCodexFile('shared-codex.json', 'auth-1', 'first@example.com'),

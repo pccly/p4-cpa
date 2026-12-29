@@ -32,6 +32,7 @@ import {
 } from '@/features/accounts/model/accountQuotaSummary';
 import {
   getAccountRequestCredentialEvidence,
+  getPositiveEvidenceCutoffAtMs,
   hasAccountQuotaLimitEvidence,
   isAccountCredentialStatusProblemCurrent,
   isAccountInspectionHealthyEvidence,
@@ -42,6 +43,7 @@ import {
   isAccountRequestHealthEvidenceCurrent,
   resolveAccountAuthenticationProblemEvidence,
   resolveAccountRequestHealthEvidence,
+  resolveAccountRequestSuccessEvidence,
   type AccountRequestEvidenceBySelectionKey,
 } from './accountHealthEvidence';
 import {
@@ -196,6 +198,7 @@ export interface AccountRow {
   updatedAtMs: number | null;
   subscriptionUntilMs: number | null;
   authenticationAtMs: number;
+  positiveEvidenceCutoffAtMs?: number;
   rawCredentialStatusSuperseded: boolean;
   quota: AccountQuotaSummary;
   usage: AccountUsageSummary;
@@ -450,12 +453,13 @@ export const buildAccountRows = (
       evidenceBoundary?.authenticationAtMs ?? 0,
       statusBoundary?.authenticationAtMs ?? 0
     );
-    const authenticationAtMs = getAccountCredentialEvidenceCutoffs({
+    const credentialRefreshAtMs = readAuthFileCredentialRefreshAtMs(file) ?? 0;
+    const positiveEvidenceCutoffAtMs = getAccountCredentialEvidenceCutoffs({
       providerQuota: codexQuota,
       inspection,
       authenticationBoundaryAtMs: credentialAuthenticationBoundaryAtMs,
-      credentialRefreshAtMs: readAuthFileCredentialRefreshAtMs(file) ?? 0,
     }).authenticationAtMs;
+    const authenticationAtMs = Math.max(positiveEvidenceCutoffAtMs, credentialRefreshAtMs);
     const rawStatusMessage = resolveStatusMessage(file);
     const rawStatusCodes = getAuthFileCredentialStatusCodes(file);
     const boundarySupersedesRawStatus = (
@@ -531,6 +535,7 @@ export const buildAccountRows = (
       updatedAtMs,
       subscriptionUntilMs,
       authenticationAtMs,
+      positiveEvidenceCutoffAtMs,
       rawCredentialStatusSuperseded,
       quota,
       usage: buildUsageSummary(file),
@@ -587,9 +592,10 @@ const getAccountQuotaEvidenceAtMs = (row: AccountRow): number | null => {
 };
 
 const hasCurrentAccountQuotaEvidence = (row: AccountRow): boolean => {
-  if (row.authenticationAtMs <= 0) return true;
+  const cutoffAtMs = getPositiveEvidenceCutoffAtMs(row);
+  if (cutoffAtMs <= 0) return true;
   const observedAtMs = getAccountQuotaEvidenceAtMs(row);
-  return observedAtMs !== null && observedAtMs >= row.authenticationAtMs;
+  return observedAtMs !== null && observedAtMs >= cutoffAtMs;
 };
 
 const getRowRequestHealthEvidence = (
@@ -648,15 +654,13 @@ const hasAccountQuotaRisk = (row: AccountRow, context: AccountMetricOperationalC
 const hasConfirmedAvailableEvidence = (
   row: AccountRow,
   context: AccountMetricOperationalContext
-): boolean => {
-  const requestEvidence = getRowRequestHealthEvidence(row, context.requestEvidenceBySelectionKey);
-  return (
-    (row.quota.status === 'ok' && hasCurrentAccountQuotaEvidence(row)) ||
-    isAccountInspectionHealthyEvidence(row) ||
-    (isAccountRequestHealthEvidenceCurrent(row, requestEvidence) &&
-      requestEvidence?.kind === 'success')
-  );
-};
+): boolean =>
+  (row.quota.status === 'ok' && hasCurrentAccountQuotaEvidence(row)) ||
+  isAccountInspectionHealthyEvidence(row) ||
+  resolveAccountRequestSuccessEvidence(
+    row,
+    getRowRequestEvidenceInput(row, context.requestEvidenceBySelectionKey)
+  ) !== null;
 
 const classifyAccountMetricStatus = (
   row: AccountRow,

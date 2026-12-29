@@ -26,6 +26,7 @@ import {
   getAccountRequestCredentialEvidence,
   getAccountRequestEvidenceDetail,
   getAccountRequestQuotaEvidenceDetail,
+  getPositiveEvidenceCutoffAtMs,
   hasAccountNonSpendControlQuotaLimitEvidence,
   hasAccountQuotaLimitEvidence,
   isAccountCredentialQuotaLimitCurrent,
@@ -711,9 +712,10 @@ const getAvailableQuotaObservedAtMs = (row: AccountRow): number | null =>
   );
 
 const hasCurrentAvailableQuotaEvidence = (row: AccountRow): boolean => {
-  if (row.authenticationAtMs <= 0) return true;
+  const cutoffAtMs = getPositiveEvidenceCutoffAtMs(row);
+  if (cutoffAtMs <= 0) return true;
   const observedAtMs = getAvailableQuotaObservedAtMs(row);
-  return observedAtMs !== null && observedAtMs >= row.authenticationAtMs;
+  return observedAtMs !== null && observedAtMs >= cutoffAtMs;
 };
 
 const getAvailableQuotaBasisLabelKey = (row: AccountRow): string => {

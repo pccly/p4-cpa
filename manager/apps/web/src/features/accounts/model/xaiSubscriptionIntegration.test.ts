@@ -5,6 +5,8 @@ import {
   buildQuotaCredentialIdentity,
   getQuotaCredentialStoreKey,
 } from '@/utils/quota/credentialScope';
+import { getAuthFileSelectionKey } from '@/features/authFiles/model/credentialStatus';
+import type { AccountCredentialEvidenceBoundary } from './accountCredentialEvidence';
 import { buildAccountRows } from './accountRows';
 import { buildAccountListItem } from './accountListPresentation';
 import { buildAccountDetailViewModel } from './accountDetailViewModel';
@@ -32,6 +34,7 @@ function makeRow(
     quotaAt?: number;
     cachedAuthIndex?: string;
     refreshFailed?: boolean;
+    authenticationAtMs?: number;
   } = {}
 ) {
   const file: AuthFileItem = {
@@ -85,7 +88,27 @@ function makeRow(
       [getQuotaCredentialStoreKey(cachedFile)]: quotaState,
     },
   };
-  return buildAccountRows([file], stores)[0];
+  const boundaries = new Map<string, AccountCredentialEvidenceBoundary>();
+  if (options.authenticationAtMs) {
+    boundaries.set(getAuthFileSelectionKey(file), {
+      localAtMs: 0,
+      inspectionAtMs: 0,
+      headerAtMs: 0,
+      actionAtMs: 0,
+      authenticationActionAtMs: 0,
+      quotaActionAtMs: 0,
+      cooldownAtMs: 0,
+      fallbackInspectionAtMs: 0,
+      fallbackHeaderAtMs: 0,
+      fallbackActionAtMs: 0,
+      fallbackCooldownAtMs: 0,
+      authenticationAtMs: options.authenticationAtMs,
+      rawStatusAtMs: 0,
+      rawStatusMessages: [],
+      rawStatusCodes: [],
+    });
+  }
+  return buildAccountRows([file], stores, undefined, undefined, undefined, boundaries)[0];
 }
 
 describe('xAI subscription data reaches account presentation', () => {
@@ -185,7 +208,7 @@ describe('xAI subscription data reaches account presentation', () => {
     expect(buildAccountListItem(row, { quotaWindows }).quota.remainingPercent).toBeNull();
   });
 
-  it('does not reuse subscription evidence from before credential refresh', () => {
+  it('does not reuse subscription evidence older than the quota observation', () => {
     const row = makeRow({
       planType: 'SuperGrok Heavy',
       source: 'settings',
@@ -195,12 +218,23 @@ describe('xAI subscription data reaches account presentation', () => {
     expect(buildAccountListItem(row, { quotaWindows }).health.status).toBe('raw');
   });
 
-  it('does not promote old quota just because a fresh Heavy label was found', () => {
+  it.each([observedAt, refreshedAt - 1])(
+    'keeps quota from before a token refresh with a subscription observed at %s',
+    (subscriptionAt) => {
+      const row = makeRow(
+        { planType: 'SuperGrok Heavy', source: 'user', observedAtMs: subscriptionAt },
+        { quotaAt: refreshedAt - 1 }
+      );
+      expect(row.planType).toBe('SuperGrok Heavy');
+      expect(buildAccountListItem(row, { quotaWindows }).health.status).toBe('available');
+    }
+  );
+
+  it('does not promote quota from before an explicit reauthentication', () => {
     const row = makeRow(
       { planType: 'SuperGrok Heavy', source: 'user', observedAtMs: observedAt },
-      { quotaAt: refreshedAt - 1 }
+      { quotaAt: refreshedAt - 1, authenticationAtMs: refreshedAt }
     );
-    expect(row.planType).toBe('SuperGrok Heavy');
     expect(buildAccountListItem(row, { quotaWindows }).health.status).toBe('raw');
   });
 

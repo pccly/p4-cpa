@@ -6383,6 +6383,39 @@ describe('AccountsPage replacement flows', () => {
     }
   );
 
+  it.each([
+    ['keeps a healthy inspection', { action: 'keep', statusCode: 200 }, true],
+    ['drops a failed inspection', { action: 'reauth', statusCode: 401 }, false],
+  ] as const)('%s that predates a token refresh', async (_name, result, available) => {
+    const file = {
+      ...makeCodexFile('codex-refreshed.json', 'auth-1', 'refreshed@example.com'),
+      last_refresh: 1_700_000_100_000,
+      modified: 1_700_000_100_000,
+    } as AuthFileItem;
+    mocks.files = [file];
+    const renderer = await renderAccountsPage();
+    await act(async () => {
+      findHostButtonByText(renderer, 'accounts.tab_health').props.onClick();
+    });
+    await act(async () => {
+      mocks.lastHealthWorkspaceProps?.onSnapshotChange(
+        makeInspectionSnapshot(
+          [file],
+          [{ ...result, usedPercent: undefined, isQuota: false }],
+          1_700_000_000_000
+        )
+      );
+    });
+    await act(async () => {
+      findHostButtonByText(renderer, 'accounts.tab_accounts').props.onClick();
+    });
+    await flushPromises();
+
+    const cardText = getAccountCardText(renderer, getAuthFileSelectionKey(file));
+    expect(cardText).toContain(available ? 'accounts.health_available' : 'accounts.health_raw');
+    expect(cardText).not.toContain('accounts.health_reauth');
+  });
+
   it('invalidates only the reauthorized shared credential and ignores its late quota response', async () => {
     const first = {
       ...makeCodexFile('shared-codex.json', 'auth-1', 'first@example.com'),

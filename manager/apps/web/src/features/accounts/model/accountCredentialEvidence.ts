@@ -186,6 +186,13 @@ const inspectionProvesAuthentication = (inspection: AccountInspectionSummary): b
   );
 };
 
+export const isHealthyAccountInspectionSummary = (inspection: AccountInspectionSummary): boolean =>
+  inspection.isQuota !== true &&
+  inspection.statusCode !== null &&
+  inspection.statusCode < 400 &&
+  inspectionProvesAuthentication(inspection) &&
+  !hasPendingAccountInspectionAction(inspection);
+
 export const buildInspectionCodexQuotaState = (
   file: AuthFileItem,
   inspection: AccountInspectionSummary | null | undefined

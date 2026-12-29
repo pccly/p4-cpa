@@ -127,6 +127,7 @@ import {
 import {
   buildInspectionCodexQuotaState,
   getEffectiveAccountInspectionAction,
+  isHealthyAccountInspectionSummary,
   getAccountCredentialEvidenceCutoffs,
   getCodexQuotaEvidenceAtMs,
   isEvidenceOlderThan,
@@ -4240,7 +4241,9 @@ export function AccountsPage() {
       const cutoffs = getAccountCredentialEvidenceCutoffs({
         providerQuota,
         headerQuota,
-        credentialRefreshAtMs: readAuthFileCredentialRefreshAtMs(file) ?? 0,
+        credentialRefreshAtMs: isHealthyAccountInspectionSummary(inspection)
+          ? 0
+          : (readAuthFileCredentialRefreshAtMs(file) ?? 0),
       });
       const provider401AtMs =
         providerQuota?.status === 'error' && providerQuota.errorStatus === 401

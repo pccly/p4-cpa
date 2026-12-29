@@ -257,11 +257,15 @@ const isInspectionQuotaCredentialEvidence = (row: AccountRow): boolean => {
   );
 };
 
+export const getPositiveEvidenceCutoffAtMs = (row: AccountRow): number =>
+  row.positiveEvidenceCutoffAtMs ?? row.authenticationAtMs;
+
 export const isAccountInspectionHealthyEvidence = (row: AccountRow): boolean => {
   const inspection = row.inspection;
+  const cutoffAtMs = getPositiveEvidenceCutoffAtMs(row);
   if (
     !inspection ||
-    (row.authenticationAtMs > 0 && inspection.createdAtMs < row.authenticationAtMs) ||
+    (cutoffAtMs > 0 && inspection.createdAtMs < cutoffAtMs) ||
     isAccountInspectionAuthenticationFailure(row) ||
     isInspectionQuotaCredentialEvidence(row)
   ) {
@@ -773,8 +777,10 @@ export const isAccountRequestHealthEvidenceCurrent = (
     return false;
   }
   if (
-    (evidence.kind === 'success' || evidence.kind === 'credential_failure') &&
-    evidence.request.timestamp_ms <= row.authenticationAtMs
+    (evidence.kind === 'success' &&
+      evidence.request.timestamp_ms <= getPositiveEvidenceCutoffAtMs(row)) ||
+    (evidence.kind === 'credential_failure' &&
+      evidence.request.timestamp_ms <= row.authenticationAtMs)
   ) {
     return false;
   }
